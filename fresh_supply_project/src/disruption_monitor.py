@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import re
 from typing import Any
 
 import pandas as pd
@@ -37,9 +38,12 @@ def classify_attention(title: str) -> str:
         "shortage", "restriction", "protest", "congestion", "cyclone",
         "hurricane", "wildfire",
     )
-    if any(term in headline for term in high_attention):
+    contains_term = lambda terms: any(
+        re.search(rf"(?<!\\w){re.escape(term)}(?!\\w)", headline) for term in terms
+    )
+    if contains_term(high_attention):
         return "High attention"
-    if any(term in headline for term in watch):
+    if contains_term(watch):
         return "Watch"
     return "Monitor"
 
