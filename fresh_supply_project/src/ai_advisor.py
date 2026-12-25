@@ -7,6 +7,8 @@ from typing import Any
 
 import pandas as pd
 
+from src.decision_engine import assess_perishability, build_risk_watchlist, recommend_suppliers
+
 
 SYSTEM_INSTRUCTIONS = """You are Fresh Supply's Procurement Advisor, an analytical assistant embedded in an academic procurement decision-support prototype.
 
@@ -182,11 +184,281 @@ def _openai_answer(prompt: str) -> str:
     return str(answer).strip()
 
 
+ADVISOR_TOOLS = [
+    {
+        "type": "function",
+        "name": "search_suppliers",
+        "description": "Search and rank suppliers from the local Fresh Supply dataset using category, product and buyer eligibility gates. This is read-only.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "category": {"type": "string", "description": "Exact supplier product category, such as Vegetables, Fruits, Fish, Meat, Dairy or Processed."},
+                "product": {"type": "string", "description": "Optional exact product name, such as Tomatoes or Apples."},
+                "maximum_risk_score": {"type": "number", "minimum": 0, "maximum": 100},
+                "minimum_quality_score": {"type": "number", "minimum": 0, "maximum": 100},
+                "minimum_delivery_score": {"type": "number", "minimum": 0, "maximum": 100},
+                "top_n": {"type": "integer", "minimum": 1, "maximum": 10},
+            },
+            "required": ["category"],
+        },
+    },
+    {
+        "type": "function",
+        "name": "get_supplier_profile",
+        "description": "Retrieve the full available profile for one supplier by exact supplier ID. This is read-only.",
+        "parameters": {
+            "type": "object",
+            "properties": {"supplier_id": {"type": "string"}},
+            "required": ["supplier_id"],
+        },
+    },
+    {
+        "type": "function",
+        "name": "compare_suppliers",
+        "description": "Compare two to four suppliers by exact supplier IDs using their scores, service indicators and risk fields. This is read-only.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "supplier_ids": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "minItems": 2,
+                    "maxItems": 4,
+                }
+            },
+            "required": ["supplier_ids"],
+        },
+    },
+    {
+        "type": "function",
+        "name": "build_risk_watchlist",
+        "description": "Create a rule-based risk review queue using supplier risk, on-time, average-delay and synthetic compliance fields. This is not a predictive model.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "risk_threshold": {"type": "number", "minimum": 0, "maximum": 100},
+                "minimum_on_time_pct": {"type": "number", "minimum": 0, "maximum": 100},
+                "maximum_average_delay_days": {"type": "number", "minimum": 0, "maximum": 30},
+                "top_n": {"type": "integer", "minimum": 1, "maximum": 20},
+            },
+        },
+    },
+    {
+        "type": "function",
+        "name": "assess_perishability",
+        "description": "Run a transparent freshness-buffer what-if calculation using buyer-supplied demand, shelf-life, transit and target-cover assumptions. It is not a forecast.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "category": {"type": "string"},
+                "product": {"type": "string"},
+                "daily_demand_units": {"type": "number", "minimum": 0.01},
+                "shelf_life_days_at_dispatch": {"type": "number", "minimum": 0.1},
+                "transit_days": {"type": "number", "minimum": 0},
+                "target_cover_days": {"type": "number", "minimum": 0.1},
+                "top_n": {"type": "integer", "minimum": 1, "maximum": 20},
+            },
+            "required": ["category", "daily_demand_units", "shelf_life_days_at_dispatch", "transit_days", "target_cover_days"],
+        },
+    },
+]
+
+
+def execute_advisor_tool(name: str, arguments: dict[str, Any], data: pd.DataFrame) -> dict[str, Any]:
+    """Execute one allowlisted, read-only local procurement tool."""
+    allowed_names = {tool["name"] for tool in ADVISOR_TOOLS}
+    if name not in allowed_names:
+        return {"error": "Tool is not allowlisted."}
+    args = arguments or {}
+
+    try:
+        if name == "search_suppliers":
+            category = str(args.get("category", ""))
+            product = args.get("product")
+            if category not in set(data["category"].dropna().astype(str)):
+                return {"error": f"Unknown category: {category}"}
+            shortlist, summary = recommend_suppliers(
+                data,
+                category=category,
+                product=str(product) if product else None,
+                risk_ceiling=float(args.get("maximum_risk_score", 100)),
+                min_quality=float(args.get("minimum_quality_score", 0)),
+                min_delivery=float(args.get("minimum_delivery_score", 0)),
+                top_n=min(10, max(1, int(args.get("top_n", 5)))),
+            )
+            cols = [
+                "supplier_id", "supplier_name", "country", "category", "product",
+                "composite_score", "quality_score", "delivery_score",
+                "price_competitiveness", "sustainability_score", "risk_score",
+                "risk_level", "on_time_delivery_pct", "avg_delay_days",
+                "food_safety_verified", "ethical_labour_verified", "selection_notes",
+            ]
+            return {
+                "criteria": summary["criteria"],
+                "eligible_count": summary["eligible_count"],
+                "excluded_count": summary["excluded_count"],
+                "suppliers": shortlist[[c for c in cols if c in shortlist]].to_dict(orient="records"),
+                "decision_rule": summary["decision_rule"],
+                "data_notice": "Synthetic demonstration data.",
+            }
+
+        if name == "get_supplier_profile":
+            supplier_id = str(args.get("supplier_id", "")).strip()
+            matches = data[data["supplier_id"].astype(str).eq(supplier_id)]
+            if matches.empty:
+                return {"error": f"Supplier ID not found: {supplier_id}"}
+            return {"supplier": matches.iloc[0].to_dict(), "data_notice": "Synthetic demonstration data."}
+
+        if name == "compare_suppliers":
+            supplier_ids = [str(x) for x in args.get("supplier_ids", [])]
+            if not 2 <= len(supplier_ids) <= 4:
+                return {"error": "Select between two and four supplier IDs."}
+            subset = data[data["supplier_id"].astype(str).isin(supplier_ids)].copy()
+            found = set(subset["supplier_id"].astype(str))
+            missing = sorted(set(supplier_ids) - found)
+            if missing:
+                return {"error": f"Supplier IDs not found: {', '.join(missing)}"}
+            cols = [
+                "supplier_id", "supplier_name", "country", "category", "product",
+                "composite_score", "quality_score", "delivery_score",
+                "financial_stability", "price_competitiveness", "sustainability_score",
+                "certification_score", "risk_score", "risk_level",
+                "on_time_delivery_pct", "avg_delay_days", "certifications",
+            ]
+            return {"suppliers": subset[[c for c in cols if c in subset]].to_dict(orient="records")}
+
+        if name == "build_risk_watchlist":
+            watch = build_risk_watchlist(
+                data,
+                risk_threshold=float(args.get("risk_threshold", 40)),
+                min_on_time_pct=float(args.get("minimum_on_time_pct", 80)),
+                max_avg_delay_days=float(args.get("maximum_average_delay_days", 2)),
+            )
+            limit = min(20, max(1, int(args.get("top_n", 10))))
+            return {
+                "flagged_count": int(len(watch)),
+                "review_queue": watch.head(limit).to_dict(orient="records"),
+                "method": "Rule-based review queue, not a predictive model or live risk feed.",
+            }
+
+        if name == "assess_perishability":
+            category = str(args.get("category", ""))
+            product = args.get("product")
+            if category not in set(data["category"].dropna().astype(str)):
+                return {"error": f"Unknown category: {category}"}
+            result = assess_perishability(
+                data,
+                category,
+                str(product) if product else None,
+                float(args["daily_demand_units"]),
+                float(args["shelf_life_days_at_dispatch"]),
+                float(args["transit_days"]),
+                float(args["target_cover_days"]),
+                top_n=min(20, max(1, int(args.get("top_n", 10)))),
+            )
+            cols = [
+                "supplier_id", "supplier_name", "country", "composite_score",
+                "risk_level", "on_time_delivery_pct", "avg_delay_days",
+                "expected_arrival_days", "remaining_shelf_life_at_receipt_days",
+                "freshness_buffer_days", "cover_gap_units", "freshness_status",
+                "planning_priority_score",
+            ]
+            return {
+                "supplier_assessments": result[[c for c in cols if c in result]].to_dict(orient="records"),
+                "assumptions": {
+                    "daily_demand_units": float(args["daily_demand_units"]),
+                    "shelf_life_days_at_dispatch": float(args["shelf_life_days_at_dispatch"]),
+                    "transit_days": float(args["transit_days"]),
+                    "target_cover_days": float(args["target_cover_days"]),
+                },
+                "method": "Deterministic what-if calculation using buyer assumptions and synthetic average-delay fields; not a demand forecast or spoilage prediction.",
+            }
+
+    except (KeyError, TypeError, ValueError) as exc:
+        return {"error": f"Tool input could not be processed: {exc}"}
+
+    return {"error": "Tool execution did not return a result."}
+
+
+def _gemini_agent_answer(prompt: str, data: pd.DataFrame) -> str:
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY is not configured in this Codespace.")
+    from google import genai
+
+    client = genai.Client(api_key=api_key)
+    model = os.getenv("GEMINI_MODEL", "gemini-4-hydrogen")
+    history: list[Any] = [
+        {"type": "user_input", "content": [{"type": "text", "text": prompt}]}
+    ]
+    interaction = client.interactions.create(
+        model=model,
+        input=history,
+        tools=ADVISOR_TOOLS,
+        store=False,
+    )
+    calls_used: list[str] = []
+    call_count = 0
+
+    # The tool loop is bounded. Every exposed function is local and read-only.
+    while call_count < 6:
+        function_steps = [step for step in interaction.steps if getattr(step, "type", None) == "function_call"]
+        if not function_steps:
+            break
+        history.extend(interaction.steps)
+        function_results = []
+        for step in function_steps:
+            call_count += 1
+            if call_count > 6:
+                break
+            name = str(step.name)
+            arguments = getattr(step, "arguments", {}) or {}
+            if not isinstance(arguments, dict):
+                arguments = {}
+            result = execute_advisor_tool(name, arguments, data)
+            calls_used.append(name)
+            function_results.append({
+                "type": "function_result",
+                "name": name,
+                "call_id": step.id,
+                "result": json.dumps(result, ensure_ascii=False, default=str),
+            })
+        if not function_results:
+            break
+        history.extend(function_results)
+        interaction = client.interactions.create(
+            model=model,
+            input=history,
+            tools=ADVISOR_TOOLS,
+            store=False,
+        )
+
+    answer = getattr(interaction, "output_text", None)
+    if not answer:
+        for step in reversed(getattr(interaction, "steps", [])):
+            if getattr(step, "type", None) == "model_output":
+                chunks = [
+                    getattr(item, "text", "")
+                    for item in getattr(step, "content", [])
+                    if getattr(item, "type", None) == "text"
+                ]
+                if chunks:
+                    answer = "\\n".join(chunks)
+                    break
+    if not answer:
+        raise RuntimeError("Gemini returned no final text response.")
+    if calls_used:
+        unique_calls = ", ".join(dict.fromkeys(calls_used))
+        answer = f"{str(answer).strip()}\\n\\n*Local analysis tools used: {unique_calls}.*"
+    return str(answer).strip()
+
+
 def ask_procurement_advisor(
     question: str,
     context: str,
     history: list[dict[str, str]],
     provider: str = "Gemini",
+    tool_data: pd.DataFrame | None = None,
 ) -> str:
     """Ask the selected AI provider using bounded supplier evidence and chat history."""
     if not question.strip():
@@ -206,4 +478,6 @@ def ask_procurement_advisor(
 
     if provider == "OpenAI":
         return _openai_answer(prompt)
+    if tool_data is not None:
+        return _gemini_agent_answer(prompt, tool_data)
     return _gemini_answer(prompt)
