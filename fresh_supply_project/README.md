@@ -70,6 +70,8 @@ The composite score is the weighted sum of the six 0–100 higher-is-better dime
 
 Weights must total exactly 100%. Supplier risk remains a separate exposure layer and is not silently added as a seventh scorecard dimension.
 
+The separate ESG ranking blends an environmental score (70% synthetic sustainability indicator and 30% relative carbon performance) with an ethical-sourcing score (70% synthetic ethical-labour indicator and 30% certification score). The default blend gives environmental performance 60% weight and ethical sourcing 40%; buyers can change that balance. Carbon performance is normalised within the selected comparison group, so category-level comparisons are preferable. This ESG ranking is separate from the six-dimension supplier scorecard.
+
 Scenario simulations use explicit illustrative assumptions. They are not forecasts, price elasticity estimates or statements about actual supplier capacity.
 
 Uploaded files are validated and previewed only. They do not replace the bundled dataset or persist across sessions.
