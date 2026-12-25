@@ -446,13 +446,13 @@ def _gemini_agent_answer(prompt: str, data: pd.DataFrame) -> str:
                     if getattr(item, "type", None) == "text"
                 ]
                 if chunks:
-                    answer = "\\n".join(chunks)
+                    answer = "\n".join(chunks)
                     break
     if not answer:
         raise RuntimeError("Gemini returned no final text response.")
     if calls_used:
         unique_calls = ", ".join(dict.fromkeys(calls_used))
-        answer = f"{str(answer).strip()}\\n\\n*Local analysis tools used: {unique_calls}.*"
+        answer = f"{str(answer).strip()}\n\n*Local analysis tools used: {unique_calls}.*"
     return str(answer).strip()
 
 
