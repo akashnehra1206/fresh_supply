@@ -236,19 +236,16 @@ def display_table(frame: pd.DataFrame, height: int = 420) -> None:
 def supplier_view(frame: pd.DataFrame) -> pd.DataFrame:
     columns = [
         "rank", "supplier_id", "supplier_name", "supplier_profile",
-        "country", "region", "category", "product", "composite_score",
-        "quality_score", "delivery_score", "estimated_unit_price_usd_per_kg",
-        "monthly_capacity_tonnes", "minimum_order_tonnes", "lead_time_days",
-        "risk_level",
+        "country", "category", "product", "composite_score",
+        "quality_score", "delivery_score", "estimated_unit_price_usd_per_kg", "risk_level",
     ]
     names = {
         "rank": "Rank", "supplier_id": "Supplier ID", "supplier_name": "Supplier",
         "supplier_profile": "Supplier profile", "country": "Country",
-        "region": "Region", "category": "Category", "product": "Product",
+        "category": "Category", "product": "Product",
         "composite_score": "Overall score", "quality_score": "Quality",
         "delivery_score": "Delivery", "estimated_unit_price_usd_per_kg": "Indicative USD/kg",
-        "monthly_capacity_tonnes": "Capacity t/month", "minimum_order_tonnes": "Minimum order t",
-        "lead_time_days": "Lead time days", "risk_level": "Risk",
+        "risk_level": "Risk",
     }
     available = [column for column in columns if column in frame.columns]
     return frame[available].rename(columns=names)
@@ -284,7 +281,7 @@ def score_explanation(row: pd.Series, weights: dict[str, int]) -> str:
 
 def render_supplier_profile(row: pd.Series, weights: dict[str, int]) -> None:
     st.markdown(f"### {row['supplier_name']}")
-    st.caption(f"{row['supplier_id']} · {row['product']} · {row['category']} · {row['country']} · {row['region']}")
+    st.caption(f"{row['supplier_id']} · {row['supplier_profile']} · {row['product']} · {row['category']} · {row['country']} · {row['region']}")
     a, b, c, d = st.columns(4)
     a.metric("Current rank", f"#{int(row['rank'])}")
     b.metric("Composite score", f"{row['composite_score']:.1f}/100")
@@ -606,7 +603,12 @@ elif page == "Smart sourcing studio":
             disabled=not use_volume_check, key="studio_volume",
             help="A supplier must have enough monthly capacity and a minimum order no larger than your requirement.",
         )
-        use_price_check = opt2.checkbox("Apply indicative price ceiling", value=False, key="studio_use_price")
+        if product_choice == "All products":
+            st.caption("Choose one exact product to apply a fair per-kg price ceiling. Different products have different price ranges.")
+        use_price_check = opt2.checkbox(
+            "Apply indicative price ceiling", value=False, key="studio_use_price",
+            disabled=product_choice == "All products",
+        )
         max_price = opt2.number_input(
             "Maximum indicative price (USD/kg)", min_value=0.05, value=indicative_price_ceiling,
             step=0.05, disabled=not use_price_check, key="studio_max_price",
@@ -633,7 +635,7 @@ elif page == "Smart sourcing studio":
         require_ethical_labour=require_ethics,
         top_n=top_n,
         required_monthly_volume_tonnes=required_volume if use_volume_check else None,
-        max_unit_price_usd_per_kg=max_price if use_price_check else None,
+        max_unit_price_usd_per_kg=max_price if use_price_check and product_choice != "All products" else None,
         min_cold_chain_score=min_cold_chain if use_cold_chain_check else None,
     )
     eligible_count = criteria["eligible_count"]
@@ -754,6 +756,11 @@ elif page == "Perishability planner":
         k3.metric("Tight buffer", tight)
         k4.metric("Insufficient buffer", infeasible)
         st.caption("Expected arrival days = buyer transit assumption + supplier's synthetic average delay. This is a deterministic sensitivity check, not a demand forecast or spoilage prediction.")
+        card_note(
+            "How to act on the freshness result",
+            "Prioritise suppliers marked Viable for an RFQ. Treat Tight suppliers as alternatives that need an earlier dispatch or a revised stock-cover plan. Do not rely on an Infeasible result without changing the transit, shelf-life or cover assumptions. Confirm actual shelf life and temperature records with the supplier.",
+            "blue",
+        )
         chart = px.bar(
             results.sort_values("freshness_buffer_days"),
             x="freshness_buffer_days",
@@ -802,6 +809,11 @@ elif page == "Risk watchlist":
         st.success("No suppliers meet the current watchlist rules.")
     else:
         st.dataframe(watch, use_container_width=True, hide_index=True)
+        card_note(
+            "What to do with this queue",
+            "Start with High-priority reviews. Ask the supplier for current service evidence, open corrective actions for delivery or compliance gaps, and document a qualified backup source where continuity matters. A flag is a prompt to investigate, not proof of a supplier failure.",
+            "blue",
+        )
         st.download_button(
             "Download risk review queue",
             data=watch.to_csv(index=False).encode("utf-8"),
@@ -1058,6 +1070,11 @@ elif page == "Risk intelligence":
                          color_continuous_scale=["#b7d9c4", "#d99a32", "#c65c51"])
             fig.update_layout(**PLOT_LAYOUT, height=350, coloraxis_showscale=False, xaxis=dict(range=[0,100]), yaxis_title=None)
             st.plotly_chart(fig, use_container_width=True)
+    card_note(
+        "How procurement can use this view",
+        "Use the regional and exposure-factor charts to decide where to deepen due diligence. For suppliers with higher exposure, confirm alternate routes, contingency stock, backup suppliers, lead times and recovery plans. A high risk score does not automatically mean poor supplier performance.",
+        "blue",
+    )
     section_header("Risk register")
     if len(data):
         cols = ["supplier_id", "supplier_name", "country", "category", "risk_score", "risk_level"] + list(risk_factors.values())
@@ -1094,6 +1111,11 @@ elif page == "Sustainable sourcing":
                            "carbon_kg_per_tonne", "ethical_labour_verified", "food_safety_verified",
                            "certifications"]], use_container_width=True, hide_index=True)
         export_controls(data, "fresh_supply_sustainable_sourcing.xlsx")
+    card_note(
+        "How to use these indicators",
+        "Use the view to identify suppliers worth further sustainability review and compare carbon-intensity trade-offs. Before making an ESG claim or awarding business, request current emissions methodology, audit records, certificate scope and supporting evidence.",
+        "blue",
+    )
     st.caption("All ESG, certification and emissions indicators are synthetic. They are not audited or independently verified.")
 
 elif page == "Data quality & imports":
@@ -1106,6 +1128,20 @@ elif page == "Data quality & imports":
     b.metric("Columns", len(data.columns))
     c.metric("Missing cells", int(missing.sum()))
     d.metric("Duplicate IDs", duplicate_ids)
+    section_header("What is in the supplier universe", "The expanded demo data includes six supplier profiles. Their strengths and weaknesses differ, so buyers can explore real trade-offs in the model.")
+    left_mix, right_mix = st.columns(2)
+    with left_mix:
+        profile_mix = data["supplier_profile"].value_counts().rename_axis("Supplier profile").reset_index(name="Suppliers")
+        profile_fig = px.bar(profile_mix, x="Suppliers", y="Supplier profile", orientation="h", color="Suppliers",
+                             color_continuous_scale=["#cfe4d5", "#176b4b"])
+        profile_fig.update_layout(**PLOT_LAYOUT, height=320, coloraxis_showscale=False, yaxis_title=None)
+        st.plotly_chart(profile_fig, use_container_width=True)
+    with right_mix:
+        category_mix = data["category"].value_counts().rename_axis("Category").reset_index(name="Suppliers")
+        category_fig = px.bar(category_mix, x="Suppliers", y="Category", orientation="h", color="Suppliers",
+                              color_continuous_scale=["#cfe4d5", "#176b4b"])
+        category_fig.update_layout(**PLOT_LAYOUT, height=320, coloraxis_showscale=False, yaxis_title=None)
+        st.plotly_chart(category_fig, use_container_width=True)
     section_header("Data completeness by field")
     completeness = pd.DataFrame({"Field": data.columns, "Completeness": [100 * (1 - data[c].isna().mean()) for c in data.columns]})
     fig = px.bar(completeness.sort_values("Completeness"), x="Completeness", y="Field", orientation="h",
