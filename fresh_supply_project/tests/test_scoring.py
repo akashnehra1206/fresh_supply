@@ -133,3 +133,61 @@ def test_document_extraction_reads_plain_text_locally():
     payload = json.loads(build_document_context("supplier_notes.txt", text, metadata))
     assert "Example Foods" in payload["extracted_text"]
     assert "untrusted" in payload["handling"].lower()
+
+
+def test_gemini_tool_supplier_search_is_read_only_and_bounded():
+    from src.ai_advisor import execute_advisor_tool
+
+    df = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
+    result = execute_advisor_tool(
+        "search_suppliers",
+        {"category": "Vegetables", "product": "Tomatoes", "top_n": 3},
+        df,
+    )
+    assert result["eligible_count"] >= len(result["suppliers"])
+    assert len(result["suppliers"]) <= 3
+    assert all(row["product"] == "Tomatoes" for row in result["suppliers"])
+    assert "Synthetic" in result["data_notice"]
+
+
+def test_gemini_tool_comparison_rejects_unknown_supplier_ids():
+    from src.ai_advisor import execute_advisor_tool
+
+    df = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
+    result = execute_advisor_tool(
+        "compare_suppliers",
+        {"supplier_ids": ["SUP-001", "SUP-999"]},
+        df,
+    )
+    assert "error" in result
+    assert "SUP-999" in result["error"]
+
+
+def test_gemini_tool_runner_only_allows_declared_tools():
+    from src.ai_advisor import execute_advisor_tool
+
+    df = calculate_scores(generate_suppliers(24, 42), DEFAULT_WEIGHTS)
+    result = execute_advisor_tool("delete_supplier", {"supplier_id": "SUP-001"}, df)
+    assert result == {"error": "Tool is not allowlisted."}
+
+
+def test_gemini_tool_can_run_perishability_sensitivity():
+    from src.ai_advisor import execute_advisor_tool
+
+    df = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
+    result = execute_advisor_tool(
+        "assess_perishability",
+        {
+            "category": "Vegetables",
+            "product": "Tomatoes",
+            "daily_demand_units": 250,
+            "shelf_life_days_at_dispatch": 12,
+            "transit_days": 2,
+            "target_cover_days": 4,
+            "top_n": 5,
+        },
+        df,
+    )
+    assert result["supplier_assessments"]
+    assert result["assumptions"]["daily_demand_units"] == 250
+    assert "not a demand forecast" in result["method"]
