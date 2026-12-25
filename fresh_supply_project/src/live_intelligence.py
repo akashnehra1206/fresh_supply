@@ -41,12 +41,12 @@ COUNTRY_WEATHER_POINTS: dict[str, tuple[float, float, str]] = {
     "Fiji": (-18.1248, 178.4501, "Suva representative point"),
 }
 COUNTRY_ALIASES = {
-    "United States": ["United States", "United States of America", "USA", "America"],
+    "United States": ["United States", "United States of America", "USA"],
 }
 CATEGORY_TERMS = {
     "Fish": ("fish", "seafood", "salmon", "tuna", "prawn", "tilapia"),
     "Fruits": ("fruit", "mango", "banana", "apple", "grape", "citrus"),
-    "Vegetables": ("vegetable", "tomato", "potato", "onion", "leafy green", "produce"),
+    "Vegetables": ("vegetable", "tomato", "potato", "onion", "leafy green"),
     "Meat": ("meat", "beef", "pork", "chicken", "lamb", "livestock"),
     "Dairy": ("dairy", "milk", "cheese", "yogurt", "butter"),
     "Processed": ("processed food", "frozen food", "canned food", "juice", "food processing"),
