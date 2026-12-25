@@ -111,8 +111,8 @@ def build_docx(frame):
         ("Coverage", "6 regions, 6 categories, 24 products and 6 supplier profiles"),
         ("Application", "Seven focused workspaces built with Streamlit"),
         ("Core model", "Configurable six-dimension weighted supplier scorecard"),
-        ("Additional decision support", "ESG ranking, risk watchlist, disruption news, sourcing and freshness planning"),
-        ("Data status", "Synthetic supplier data; external news headlines are signals to verify"),
+        ("Additional decision support", "ESG ranking, predictive risk demonstration, country-level weather/news alerts, sourcing and freshness planning"),
+        ("Data status", "Synthetic supplier data; live external headlines and weather forecasts are location-level signals to verify"),
     ]:
         cells = summary.add_row().cells
         cells[0].text, cells[1].text = label, value
@@ -212,19 +212,30 @@ def build_docx(frame):
 
     doc.add_heading("5. Risk intelligence and disruption monitor", level=1)
     doc.add_paragraph(
-        "The supplier risk watchlist applies transparent rules to modelled risk score, on-time delivery indicator, average delay "
-        "and synthetic food-safety or ethical-labour flags. Scenario simulation changes assumptions to illustrate possible supplier "
-        "or performance shocks. Neither feature is a trained predictive model."
+        "The supplier risk watchlist remains a transparent rule-based review queue using modelled risk score, on-time delivery, "
+        "average delay and synthetic food-safety or ethical-labour flags. Scenario simulation changes assumptions to illustrate "
+        "possible supplier or performance shocks. The Predictive Risk Lab is a separate machine-learning demonstration: it builds "
+        "a longitudinal history for 120 fictional validation suppliers over 15 periods, trains a standardised logistic-regression "
+        "model to estimate a three-period deterioration outcome, and evaluates it on suppliers excluded from training. The supplier-level "
+        "holdout avoids placing the same supplier in both training and test sets. Metrics are specific to this synthetic generator and "
+        "must not be interpreted as expected real-world accuracy."
     )
     doc.add_paragraph(
-        "The Disruption Monitor retrieves recent news coverage through the GDELT DOC API. Buyers can filter by logistics, "
-        "trade/geopolitical, weather/climate and agriculture/food topics, and choose a 24-hour, 3-day, 7-day or 14-day window. "
-        "Results are cached for 15 minutes and can be refreshed manually. Headline attention labels are assigned by keyword rules only."
+        "The Disruption Monitor retrieves recent news coverage through the GDELT DOC API and a three-day weather forecast through "
+        "Open-Meteo. Buyers can filter news by logistics, trade/geopolitical, weather/climate and agriculture/food topics, and choose "
+        "a 24-hour, 3-day, 7-day or 14-day window. News headlines are matched to supplier countries or regions only when the event headline "
+        "explicitly names them; publisher-country metadata is not treated as event location. The review queue links potential supplier "
+        "matches and supports session-only Open/Acknowledged status."
     )
     doc.add_paragraph(
-        "News coverage is not proof that a disruption is active, and the monitor does not automatically connect an article to a supplier, "
-        "port or specific sourcing route. The buyer must open the article, check the event date and location, assess relevance, and contact "
-        "affected suppliers. The GDELT Project is the external news source: https://www.gdeltproject.org/."
+        "Weather is fetched for representative capital/major-city grid points because the supplier dataset does not include farm, warehouse "
+        "or port coordinates. Forecast thresholds are prototype review rules, not official meteorological warnings and not proof of supplier "
+        "impact. News coverage is not proof that a disruption is active. Buyers must open the source, verify the date and event location, and "
+        "contact suppliers. External sources: GDELT Project (https://www.gdeltproject.org/) and Open-Meteo (https://open-meteo.com/)."
+    )
+    doc.add_paragraph(
+        "The Perishability Planner also applies a buyer-configurable cold-chain quality-loss allowance in proportion to the synthetic "
+        "cold-chain indicator. It is an explicit sensitivity assumption, not measured temperature-excursion data or a validated shelf-life model."
     )
 
     doc.add_heading("6. Application workspaces", level=1)
@@ -233,7 +244,7 @@ def build_docx(frame):
         ("AI Procurement Advisor", "Sourcing questions using selected supplier data and scorecard context; optional API key."),
         ("Supplier Evaluation", "Supplier directory, 360-degree profile, weighted scorecard and side-by-side comparisons."),
         ("Smart Sourcing", "Buyer-defined eligibility filters, ranked shortlist, decision pack and perishability planner."),
-        ("Risk Intelligence", "Risk watchlist, regional exposure, scenario simulator and Disruption Monitor."),
+        ("Risk Intelligence", "Rule-based watchlist, synthetic-history predictive risk lab, regional exposure, scenarios, supplier-linked news and weather alerts."),
         ("Sustainable Sourcing", "Ranked ESG view with adjustable environmental/ethical priorities."),
         ("Data & Reports", "Data checks, preview-only file validation, exports and procurement workbook."),
     ]
@@ -251,8 +262,10 @@ def build_docx(frame):
         "Set priorities using the six-dimension scorecard. Confirm that the weights total 100%.",
         "Use Smart Sourcing to select a category/product and apply quality, delivery, risk and optional commercial constraints.",
         "Compare shortlisted suppliers and inspect their 360-degree profiles.",
-        "For perishable products, test demand, shelf-life, transit and required cover in the Perishability Planner.",
-        "Review the ESG ranking and supplier-risk indicators. Check the Disruption Monitor for news requiring verification.",
+        "For perishable products, test demand, shelf-life, transit, cold-chain allowance and required cover in the Perishability Planner.",
+        "Open the Predictive Risk Lab to see how a deterioration model is evaluated on an independent synthetic supplier holdout.",
+        "Review country-matched news headlines, Open-Meteo forecasts and the in-app disruption review queue; verify potential exposure with suppliers.",
+        "Review the ESG ranking and supplier-risk indicators before exporting the decision pack.",
         "Export the decision pack and complete human due diligence before any supplier award.",
     ]:
         doc.add_paragraph(item, style="List Number")
@@ -261,8 +274,10 @@ def build_docx(frame):
     doc.add_paragraph(
         "The user interface is implemented in Streamlit. Pandas and NumPy support data preparation and scoring; Plotly provides charts. "
         "The synthetic supplier universe is generated by src/data_generator.py with a fixed seed. The scorecard is in src/scoring.py; "
-        "eligibility and perishability logic is in src/decision_engine.py; ESG ranking is in src/esg_engine.py; news retrieval is in "
-        "src/disruption_monitor.py."
+        "eligibility and cold-chain-adjusted perishability logic is in src/decision_engine.py; ESG ranking is in src/esg_engine.py; "
+        "news retrieval and headline attention are in src/disruption_monitor.py; supplier-country headline matching and weather retrieval "
+        "are in src/live_intelligence.py; the separate synthetic history, logistic-regression model and supplier-level holdout evaluation "
+        "are in src/predictive_risk.py."
     )
     doc.add_paragraph("To run locally from the fresh_supply_project directory:")
     doc.add_paragraph("python -m pip install -r requirements.txt")
@@ -275,12 +290,15 @@ def build_docx(frame):
     doc.add_heading("9. Validation, limitations and responsible use", level=1)
     for item in [
         "The 120-row dataset is reproducible and balanced across all requested regions and categories, all 24 product types and six supplier profiles.",
-        "Unit tests check data coverage, score calculation, weight validation, supplier shortlisting, commercial gates, ESG ranking and disruption-news parsing.",
+        "Unit tests check data coverage, score calculation, weight validation, supplier shortlisting, commercial gates, ESG ranking, predictive-risk holdout design, supplier headline matching, weather parsing and cold-chain allowance calculations.",
         "Supplier identities, scores, prices, capacity, lead times, carbon values, certificates and risk fields are synthetic. They are not real supplier disclosures.",
         "Indicative prices are not current quotes or landed costs. Capacity, lead time and service figures must be confirmed with suppliers.",
         "ESG indicators are illustrative. Certificates and labour or food-safety flags must be independently verified.",
-        "Risk watchlists are rule-based. Scenario outputs are what-if calculations, not forecasts.",
-        "News headlines are external coverage signals and may be incomplete, duplicated or unrelated to the buyer's supplier base.",
+        "The rule-based watchlist and scenario outputs are not predictive models. The separate predictive model uses synthetic historical data and is not validated for live supplier decisions.",
+        "The Phase 3 validation panel is a separate fictional 120-supplier, 15-period dataset; it is not joined to the main 120-supplier directory.",
+        "The model is evaluated with a supplier-level holdout, but real-world validation still requires time-stamped supplier financial, quality and delivery outcomes.",
+        "News headlines are external coverage signals and may be incomplete, duplicated or unrelated to the buyer's supplier base. Country/region matches require explicit headline text.",
+        "Weather forecasts use representative capital/major-city points, not exact supplier farms, warehouses or routes. They are review signals, not official warnings.",
         "The application does not issue purchase orders, approve suppliers or replace RFQs, audits, contract review or procurement governance.",
     ]:
         doc.add_paragraph(item, style="List Bullet")
@@ -295,8 +313,9 @@ def build_docx(frame):
         ("2. Score", "Show default and Quality First scorecard", "How do priorities change the ranking?"),
         ("3. Compare", "Compare two or three suppliers", "What are the strengths and trade-offs?"),
         ("4. ESG", "Open ESG ranking and change environment/ethics balance", "Which suppliers look stronger on ESG indicators?"),
-        ("5. Risk/news", "Review risk watchlist and recent headlines", "What should be verified before sourcing?"),
-        ("6. Decide", "Build and export a shortlist decision pack", "What checks remain before an award?"),
+        ("5. Predict risk", "Open the Predictive Risk Lab and inspect its holdout metrics and 90-day supplier risk outlook.", "How could deterioration be flagged earlier?"),
+        ("6. Monitor disruptions", "Review matched news, country-level weather forecasts and the in-app review queue.", "Which suppliers may need a continuity check?"),
+        ("7. Decide", "Build and export a shortlist decision pack.", "What checks remain before an award?"),
     ]:
         cells = demo.add_row().cells
         for cell, value in zip(cells, row):
@@ -482,7 +501,7 @@ def build_pptx(frame):
         ("02  AI procurement advisor", "Sourcing questions grounded in the selected synthetic supplier data."),
         ("03  Supplier evaluation", "Directory, 360-degree profiles, weighted scorecard and comparisons."),
         ("04  Smart sourcing", "Buying constraints, ranked shortlists, decision packs and freshness planning."),
-        ("05  Risk intelligence", "Risk watchlist, scenario simulator and disruption headlines."),
+        ("05  Risk intelligence", "Risk watchlist, synthetic predictive model, GDELT headlines, Open-Meteo weather and review queue."),
         ("06  Sustainable sourcing", "Ranked ESG score with adjustable environment/ethics priorities."),
         ("07  Data & reports", "Data quality, file validation, exports and procurement workbook."),
     ]
@@ -502,7 +521,7 @@ def build_pptx(frame):
     for i, (title, body, accent) in enumerate(risks):
         card(slide, 0.72 + (i % 3) * 4.15, 1.85 + (i // 3) * 1.65, 3.8, 1.28, title, body, accent)
     add_text(slide, 0.85, 5.45, 11.7, 0.35, "Risk remains separate from the six-factor scorecard.", 13, GREEN, True, PP_ALIGN.CENTER)
-    add_text(slide, 1.0, 5.95, 11.2, 0.6, "The Disruption Monitor shows GDELT news coverage; buyers verify the event date, location and supplier impact.", 10, MUTED, False, PP_ALIGN.CENTER)
+    add_text(slide, 0.95, 5.82, 11.35, 0.7, "Predictive Risk Lab: 120 separate synthetic suppliers, 15 history periods, supplier-level holdout test. Disruption Monitor: GDELT headlines matched to named country/region and Open-Meteo country forecasts. All signals require supplier verification.", 9, MUTED, False, PP_ALIGN.CENTER)
 
     slide = base_slide(prs, "Five-minute procurement demonstration", "Scenario: a retailer needs to source tomatoes for the next quarter.", 9)
     steps = [
@@ -525,9 +544,10 @@ def build_pptx(frame):
     layers = [
         ("User interface", "Streamlit responsive web application"),
         ("Analytics layer", "Pandas  •  NumPy  •  Plotly"),
-        ("Decision logic", "Six-factor scorecard  •  ESG ranking  •  Sourcing gates  •  Risk watchlist"),
-        ("Data layer", "Balanced 120-row synthetic supplier CSV"),
-        ("External services", "GDELT news headlines  •  Optional Gemini/OpenAI API"),
+        ("Decision logic", "Six-factor scorecard  •  ESG ranking  •  Sourcing gates  •  Freshness planning"),
+        ("Predictive risk", "Logistic regression  •  15-period separate demo panel  •  Supplier-level holdout"),
+        ("Data layer", "120-row supplier CSV  •  Independent 120-supplier validation history"),
+        ("External services", "GDELT news  •  Open-Meteo weather  •  Optional Gemini/OpenAI API"),
         ("Deployment", "Streamlit Community Cloud  •  GitHub Codespaces for development"),
     ]
     for i, (label, value) in enumerate(layers):
@@ -537,10 +557,10 @@ def build_pptx(frame):
         add_text(slide, 3.55, y + 0.14, 8.25, 0.24, value, 9, INK)
     
     slide = base_slide(prs, "Validation, limitations and responsible use", "The prototype supports structured decisions; it does not replace supplier due diligence.", 11)
-    card(slide, 0.75, 1.85, 3.8, 1.8, "What is validated", "120 suppliers: 20 per region, 20 per category, 5 per product and 20 per profile. All 36 region-category pairs have 3-4 suppliers. Score weights total 100%.")
-    card(slide, 4.75, 1.85, 3.8, 1.8, "What is simulated", "Supplier identities, ratings, prices, capacity, delivery, ESG, certificates, carbon and risk attributes.", GOLD)
-    card(slide, 8.75, 1.85, 3.8, 1.8, "What is not claimed", "No live supplier integration, audited ESG evidence or confirmed incident-to-supplier matching. Headlines are news coverage only.", "A76D62")
-    card(slide, 0.75, 4.05, 11.8, 1.45, "Future improvements", "Verified supplier/audit data, evidence-backed ESG, supplier-route matching and procurement-system integration.")
+    card(slide, 0.75, 1.85, 3.8, 1.8, "What is validated", "120 core suppliers: 20 per region/category/profile, 5 per product. Separate synthetic risk history uses supplier-level holdout evaluation.", GREEN)
+    card(slide, 4.75, 1.85, 3.8, 1.8, "What is live", "GDELT news headlines and Open-Meteo three-day forecasts. Country/region matches and weather thresholds prompt verification.", GOLD)
+    card(slide, 8.75, 1.85, 3.8, 1.8, "What is not claimed", "No audited supplier financials, exact farm/route weather, confirmed supplier impact or validated real-world model accuracy.", "A76D62")
+    card(slide, 0.75, 4.05, 11.8, 1.45, "What Phase 3 needs", "Real time-stamped financial, delivery, quality, shipment and temperature records for genuine model training and out-of-time validation.")
     add_text(slide, 0.85, 6.2, 11.6, 0.5, "Before a real purchase, validate food safety, certification authenticity, capacity, contracts and current delivery conditions.", 10, GREEN, True, PP_ALIGN.CENTER)
 
     slide = base_slide(prs, "AI use disclosure", "Complete this before submission, in line with the assignment brief.", 12)
