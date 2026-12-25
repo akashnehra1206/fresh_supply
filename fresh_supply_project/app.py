@@ -153,7 +153,7 @@ def export_controls(frame: pd.DataFrame, filename: str = "fresh_supply_export.xl
 def display_table(frame: pd.DataFrame, height: int = 420) -> None:
     st.dataframe(
         frame,
-        width="stretch",
+        use_container_width=True,
         height=height,
         hide_index=True,
         column_config={
@@ -224,7 +224,7 @@ def render_supplier_profile(row: pd.Series, weights: dict[str, int]) -> None:
         radar = go.Figure(go.Scatterpolar(r=values, theta=labels, fill="toself", line=dict(color=COLORS["green"], width=3)))
         radar.update_layout(**PLOT_LAYOUT, height=330, showlegend=False,
                             polar=dict(bgcolor="rgba(232,242,235,.48)", radialaxis=dict(range=[0, 100], gridcolor="#dce5de")))
-        st.plotly_chart(radar, width="stretch", key=f"profile_radar_{row['supplier_id']}")
+        st.plotly_chart(radar, use_container_width=True, key=f"profile_radar_{row['supplier_id']}")
     with right:
         st.markdown("**Score explanation**")
         card_note("How this score is formed", score_explanation(row, weights))
@@ -242,7 +242,7 @@ def render_supplier_profile(row: pd.Series, weights: dict[str, int]) -> None:
     bars = px.bar(risk_df, x="Score", y="Exposure", orientation="h", color="Score",
                   color_continuous_scale=["#a8d5b7", "#d99a32", "#c65c51"], range_color=(0, 100))
     bars.update_layout(**PLOT_LAYOUT, height=260, coloraxis_showscale=False, xaxis=dict(range=[0, 100], title=None))
-    st.plotly_chart(bars, width="stretch", key=f"profile_risk_{row['supplier_id']}")
+    st.plotly_chart(bars, use_container_width=True, key=f"profile_risk_{row['supplier_id']}")
     st.caption("Supplier attributes, certificates, scores and risk indicators are synthetic demonstration data, not verified disclosures.")
 
 
@@ -315,7 +315,7 @@ if page == "Executive cockpit":
                          labels={"composite_score": "Composite score", "supplier_name": "Supplier"})
             fig.update_layout(**PLOT_LAYOUT, height=370, coloraxis_showscale=False,
                               xaxis=dict(range=[0, 100], title="Score / 100"), yaxis_title=None)
-            st.plotly_chart(fig, width="stretch")
+            st.plotly_chart(fig, use_container_width=True)
         else:
             render_empty("No suppliers match the current filters.")
     with right:
@@ -328,7 +328,7 @@ if page == "Executive cockpit":
                          color_continuous_scale=["#dceee2", "#176b4b"],
                          labels={"suppliers": "Suppliers", "region": "Region", "avg_score": "Avg score"})
             fig.update_layout(**PLOT_LAYOUT, height=370, coloraxis_showscale=False, yaxis_title=None)
-            st.plotly_chart(fig, width="stretch")
+            st.plotly_chart(fig, use_container_width=True)
     st.markdown("")
     low, high = st.columns(2)
     with low:
@@ -338,7 +338,7 @@ if page == "Executive cockpit":
             fig = px.pie(counts, names="Risk", values="Suppliers", hole=.68,
                          color="Risk", color_discrete_map={"Low": "#4b9b70", "Medium": "#e1ad4e", "High": "#cb685d"})
             fig.update_layout(**PLOT_LAYOUT, height=300, legend=dict(orientation="h", y=-.08))
-            st.plotly_chart(fig, width="stretch")
+            st.plotly_chart(fig, use_container_width=True)
     with high:
         section_header("Signals to review")
         if high_risk:
@@ -429,7 +429,7 @@ elif page == "Smart scorecard":
                      color_continuous_scale=["#c96f60", "#e5e8e5", "#3d9467"],
                      labels={"rank_change": "Places improved (+) / declined (-)", "supplier_name": "Supplier"})
         fig.update_layout(**PLOT_LAYOUT, height=390, coloraxis_showscale=False, yaxis_title=None)
-        st.plotly_chart(fig, width="stretch")
+        st.plotly_chart(fig, use_container_width=True)
         export_controls(ranked, "fresh_supply_dynamic_scorecard.xlsx")
     else:
         st.warning(f"Adjust the weights by {100 - total:+d} percentage points to apply the model." if total < 100 else f"Reduce the weights by {total - 100} percentage points to apply the model.")
@@ -448,10 +448,10 @@ elif page == "Supplier comparison":
         fig.update_layout(**PLOT_LAYOUT, height=500,
                           polar=dict(bgcolor="rgba(232,242,235,.35)", radialaxis=dict(visible=True, range=[0, 100], gridcolor="#dce5de")),
                           legend=dict(orientation="h", y=-.14))
-        st.plotly_chart(fig, width="stretch")
+        st.plotly_chart(fig, use_container_width=True)
         dims = list(DIMENSION_LABELS)
         summary = comp[["supplier_name", "country", "category", "composite_score", "risk_level"] + dims].copy()
-        st.dataframe(summary, width="stretch", hide_index=True)
+        st.dataframe(summary, use_container_width=True, hide_index=True)
         best = comp.loc[comp["composite_score"].idxmax()]
         card_note("Highest current score", f"{best['supplier_name']} leads this comparison at {best['composite_score']:.1f}/100. Check its risk profile and qualification status before making a sourcing decision.")
     else:
@@ -527,7 +527,7 @@ elif page == "Risk intelligence":
             fig = px.bar(region, x="risk_score", y="region", orientation="h", color="risk_score",
                          color_continuous_scale=["#b7d9c4", "#d99a32", "#c65c51"], range_color=(0, 100))
             fig.update_layout(**PLOT_LAYOUT, height=350, coloraxis_showscale=False, xaxis=dict(range=[0,100]), yaxis_title=None)
-            st.plotly_chart(fig, width="stretch")
+            st.plotly_chart(fig, use_container_width=True)
     with right:
         section_header("Exposure drivers")
         if len(data):
@@ -535,12 +535,12 @@ elif page == "Risk intelligence":
             fig = px.bar(factor, x="Average score", y="Exposure", orientation="h", color="Average score",
                          color_continuous_scale=["#b7d9c4", "#d99a32", "#c65c51"])
             fig.update_layout(**PLOT_LAYOUT, height=350, coloraxis_showscale=False, xaxis=dict(range=[0,100]), yaxis_title=None)
-            st.plotly_chart(fig, width="stretch")
+            st.plotly_chart(fig, use_container_width=True)
     section_header("Risk register")
     if len(data):
         cols = ["supplier_id", "supplier_name", "country", "category", "risk_score", "risk_level"] + list(risk_factors.values())
         risk_view = data[cols].sort_values("risk_score", ascending=False)
-        st.dataframe(risk_view, width="stretch", hide_index=True)
+        st.dataframe(risk_view, use_container_width=True, hide_index=True)
         export_controls(risk_view, "fresh_supply_risk_register.xlsx")
     else:
         render_empty("No suppliers match these filters.")
@@ -567,10 +567,10 @@ elif page == "Sustainable sourcing":
                              color="region", size="composite_score", hover_name="supplier_name",
                              labels={"carbon_kg_per_tonne": "Carbon kg CO₂e / tonne", "sustainability_score": "Sustainability score"})
         scatter.update_layout(**PLOT_LAYOUT, height=420)
-        st.plotly_chart(scatter, width="stretch")
+        st.plotly_chart(scatter, use_container_width=True)
         st.dataframe(data[["supplier_name", "country", "category", "sustainability_score",
                            "carbon_kg_per_tonne", "ethical_labour_verified", "food_safety_verified",
-                           "certifications"]], width="stretch", hide_index=True)
+                           "certifications"]], use_container_width=True, hide_index=True)
         export_controls(data, "fresh_supply_sustainable_sourcing.xlsx")
     st.caption("All ESG, certification and emissions indicators are synthetic. They are not audited or independently verified.")
 
@@ -589,7 +589,7 @@ elif page == "Data quality & imports":
     fig = px.bar(completeness.sort_values("Completeness"), x="Completeness", y="Field", orientation="h",
                  color="Completeness", color_continuous_scale=["#c65c51", "#e1ad4e", "#4b9b70"])
     fig.update_layout(**PLOT_LAYOUT, height=550, coloraxis_showscale=False, xaxis=dict(range=[0,100]))
-    st.plotly_chart(fig, width="stretch")
+    st.plotly_chart(fig, use_container_width=True)
     section_header("Upload a supplier dataset for validation")
     upload = st.file_uploader("Upload CSV or Excel", type=["csv", "xlsx"])
     if upload:
@@ -610,7 +610,7 @@ elif page == "Data quality & imports":
                 else:
                     candidate[numeric] = candidate[numeric].apply(pd.to_numeric)
                     st.success(f"Validation passed for {len(candidate):,} rows. Uploaded file is preview-only and has not replaced the active dataset.")
-                    st.dataframe(candidate.head(20), width="stretch", hide_index=True)
+                    st.dataframe(candidate.head(20), use_container_width=True, hide_index=True)
                     st.download_button("Download validated preview", candidate.to_csv(index=False).encode("utf-8"), "validated_supplier_preview.csv", "text/csv")
         except Exception as exc:
             st.error(f"Could not read this file: {exc}")
@@ -635,7 +635,7 @@ elif page == "Reports centre":
     })
     st.metric("Suppliers included in report", len(ranked))
     st.metric("Current scoring profile", st.session_state.scenario)
-    st.dataframe(config, width="stretch", hide_index=True)
+    st.dataframe(config, use_container_width=True, hide_index=True)
     workbook = make_excel({
         "Executive ranking": ranked,
         "Risk register": risk,
