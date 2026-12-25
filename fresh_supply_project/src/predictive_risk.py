@@ -15,8 +15,9 @@ from .data_generator import generate_suppliers
 FEATURE_COLUMNS = [
     "financial_stability", "delivery_score", "on_time_delivery_pct",
     "avg_delay_days", "rejection_rate_pct", "risk_score",
-    "financial_change_2m", "delivery_change_2m", "on_time_change_2m",
-    "delay_change_2m", "rejection_change_2m", "risk_change_2m",
+    "financial_stability_change_2m", "delivery_score_change_2m",
+    "on_time_delivery_pct_change_2m", "avg_delay_days_change_2m",
+    "rejection_rate_pct_change_2m", "risk_score_change_2m",
 ]
 HISTORY_MONTHS = 15
 LATEST_PERIOD_INDEX = 11
