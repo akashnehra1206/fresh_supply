@@ -556,7 +556,7 @@ elif page == "Smart sourcing studio":
                 file_name="fresh_supply_supplier_decision_pack.json",
                 mime="application/json",
             )
-            st.dataframe(pd.DataFrame({"Required human checks": award_pack["required_human_checks"]), use_container_width=True, hide_index=True)
+            st.dataframe(pd.DataFrame({"Required human checks": award_pack["required_human_checks"]}), use_container_width=True, hide_index=True)
             provider_options = (["Gemini"] if os.getenv("GEMINI_API_KEY") else []) + (["OpenAI"] if os.getenv("OPENAI_API_KEY") else [])
             if provider_options and st.button("Ask AI to explain this shortlist", type="primary"):
                 context = build_supplier_context(scored, weights, st.session_state.scenario, f"{category} {product_choice}")
