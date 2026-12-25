@@ -124,7 +124,7 @@ The AI Advisor is an optional assistant grounded in the active supplier dataset 
 - The app sends a compact set of supplier evidence, current score weights and recent chat turns. It does not send the full dataset by default.
 - Gemini requests use `store=False`.
 - The assistant is instructed to distinguish synthetic data, model output and assumptions. It must not claim live supplier, weather, price, geopolitical or audit information.
-- AI recommendations are decision support, not supplier approval or procurement authority.
+- AI recommendations are decision support, not supplier approval or procurement authority. Gemini tool calls are limited to read-only local calculations; no tool can edit supplier records, approve an award or place an order.
 
 ### Configure API keys safely in GitHub Codespaces
 
