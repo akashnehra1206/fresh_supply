@@ -1,260 +1,659 @@
+from __future__ import annotations
+
 from pathlib import Path
-import sys
 import io
-import pandas as pd
+import sys
+from typing import Any
+
 import numpy as np
-import streamlit as st
+import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
+import streamlit as st
 
 ROOT = Path(__file__).parent
 sys.path.insert(0, str(ROOT))
-from src.data_generator import generate_suppliers, CATEGORIES, REGIONS
+
+from src.data_generator import CATEGORIES, REGIONS, generate_suppliers
 from src.scoring import DEFAULT_WEIGHTS, DIMENSION_LABELS, calculate_scores
 
-st.set_page_config(page_title="Fresh Supply | Procurement Intelligence", page_icon="🌱",
-                   layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(
+    page_title="Fresh Supply | Procurement Intelligence",
+    page_icon="🌿",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
 
-# Clean enterprise styling
-st.markdown("""
-<style>
-.block-container {padding-top: 1.25rem; padding-bottom: 2rem; max-width: 1500px;}
-[data-testid="stSidebar"] {background: #102b25;}
-[data-testid="stSidebar"] * {color: #f3f7f4 !important;}
-.metric-card {background: #f4f8f5; border: 1px solid #e0ebe3; padding: 16px; border-radius: 12px;}
-.small-muted {color: #64746a; font-size: 0.85rem;}
-h1,h2,h3 {letter-spacing: -0.02em;}
-.stTabs [data-baseweb="tab-list"] {gap: 10px;}
-div[data-testid="stMetric"] {background:#f4f8f5;padding:12px;border-radius:10px;border:1px solid #e0ebe3;}
-</style>
-""", unsafe_allow_html=True)
+# ---------------------------------------------------------------------------
+# Design system
+# ---------------------------------------------------------------------------
+st.markdown(
+    """
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap');
+      :root { --ink:#17251f; --muted:#718078; --green:#176b4b; --mint:#e8f2eb; --line:#e5ebe6; }
+      html, body, [class*="css"] { font-family:'DM Sans',sans-serif; }
+      .stApp { background:linear-gradient(180deg,#f8faf8 0%,#f3f6f3 100%); color:var(--ink); }
+      .block-container { max-width:1540px; padding-top:1.45rem; padding-bottom:3rem; }
+      [data-testid="stSidebar"] { background:#142a23; border-right:1px solid #294239; }
+      [data-testid="stSidebar"] * { color:#edf5ef !important; }
+      [data-testid="stSidebar"] [data-testid="stRadio"] label { padding:.35rem .55rem; border-radius:8px; }
+      h1,h2,h3 { font-family:'Manrope',sans-serif; letter-spacing:-.035em; color:#17251f; }
+      h1 { font-size:2.05rem !important; font-weight:800 !important; }
+      h2 { font-size:1.35rem !important; font-weight:750 !important; }
+      h3 { font-size:1.05rem !important; font-weight:700 !important; }
+      [data-testid="stMetric"] { background:white; border:1px solid var(--line); border-radius:15px; padding:17px 18px; box-shadow:0 3px 12px rgba(20,42,35,.035); }
+      [data-testid="stMetricLabel"] { color:#68776f !important; font-size:.82rem; font-weight:600; }
+      [data-testid="stMetricValue"] { color:#152b22 !important; font-family:'Manrope',sans-serif; font-weight:800; }
+      [data-testid="stVerticalBlockBorderWrapper"] { border-color:var(--line) !important; border-radius:16px !important; }
+      .hero { padding:24px 28px; border-radius:20px; color:#f2f8f3; background:radial-gradient(circle at 85% 15%,rgba(119,181,144,.35),transparent 28%),linear-gradient(115deg,#142e25,#1e5a40 68%,#2c7651); margin-bottom:18px; box-shadow:0 12px 32px rgba(21,67,48,.13); }
+      .hero-kicker { text-transform:uppercase; letter-spacing:.16em; font-size:.72rem; font-weight:700; color:#c4e1cd; }
+      .hero-title { font-family:'Manrope',sans-serif; font-size:2rem; line-height:1.12; font-weight:800; margin:.35rem 0 .5rem; color:#fff; }
+      .hero-copy { color:#dcece1; max-width:760px; font-size:.95rem; }
+      .eyebrow { color:#708078; font-size:.72rem; letter-spacing:.13em; text-transform:uppercase; font-weight:700; }
+      .insight { background:#fff; border:1px solid var(--line); border-left:4px solid #3d8b63; border-radius:12px; padding:14px 16px; }
+      .insight strong { color:#1d5139; }
+      .pill { display:inline-block; padding:4px 9px; background:#e8f2eb; color:#1d6848; border-radius:99px; font-size:.72rem; font-weight:700; }
+      .muted { color:#75827b; font-size:.84rem; }
+      div.stButton > button { border-radius:10px; font-weight:650; }
+      div[data-testid="stDownloadButton"] button { border-radius:10px; }
+      .section-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:1rem 0 .55rem; }
+      .section-head span { color:#718078; font-size:.8rem; }
+      @media (max-width: 700px) { .hero {padding:20px;} .hero-title {font-size:1.55rem;} }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
-@st.cache_data
-def load_data():
+COLORS = {
+    "green": "#176b4b",
+    "mint": "#a8d5b7",
+    "dark": "#142a23",
+    "amber": "#d99a32",
+    "red": "#c65c51",
+    "blue": "#648da7",
+    "grey": "#8c9992",
+}
+PLOT_LAYOUT = dict(
+    paper_bgcolor="rgba(0,0,0,0)",
+    plot_bgcolor="rgba(0,0,0,0)",
+    font=dict(family="DM Sans, sans-serif", color="#53635a"),
+    margin=dict(l=12, r=12, t=28, b=12),
+    hoverlabel=dict(bgcolor="#142a23", font_color="white"),
+)
+
+
+# ---------------------------------------------------------------------------
+# Data and shared helpers
+# ---------------------------------------------------------------------------
+@st.cache_data(show_spinner=False)
+def load_data() -> pd.DataFrame:
     path = ROOT / "data" / "suppliers.csv"
     if path.exists():
-        return pd.read_csv(path)
-    df = generate_suppliers(120, 42)
-    path.parent.mkdir(exist_ok=True)
-    df.to_csv(path, index=False)
-    return df
+        frame = pd.read_csv(path)
+    else:
+        frame = generate_suppliers(120, 42)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        frame.to_csv(path, index=False)
+    return frame
 
+
+def score_data(frame: pd.DataFrame, weights: dict[str, int] | None = None) -> pd.DataFrame:
+    return calculate_scores(frame, weights or DEFAULT_WEIGHTS)
+
+
+def money_index(value: float) -> str:
+    return f"{value:,.1f}"
+
+
+def section_header(title: str, description: str | None = None) -> None:
+    st.markdown(f"## {title}")
+    if description:
+        st.caption(description)
+
+
+def hero(kicker: str, title: str, copy: str) -> None:
+    st.markdown(
+        f'<div class="hero"><div class="hero-kicker">{kicker}</div>'
+        f'<div class="hero-title">{title}</div><div class="hero-copy">{copy}</div></div>',
+        unsafe_allow_html=True,
+    )
+
+
+def card_note(title: str, body: str, tone: str = "green") -> None:
+    border = {"green": "#3d8b63", "amber": "#d99a32", "red": "#c65c51", "blue": "#648da7"}.get(tone, "#3d8b63")
+    st.markdown(
+        f'<div class="insight" style="border-left-color:{border}"><strong>{title}</strong><br>{body}</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def safe_mean(frame: pd.DataFrame, column: str) -> float:
+    return float(frame[column].mean()) if len(frame) and column in frame else 0.0
+
+
+def make_excel(sheets: dict[str, pd.DataFrame]) -> bytes:
+    buffer = io.BytesIO()
+    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+        for name, frame in sheets.items():
+            frame.to_excel(writer, sheet_name=name[:31], index=False)
+    return buffer.getvalue()
+
+
+def export_controls(frame: pd.DataFrame, filename: str = "fresh_supply_export.xlsx") -> None:
+    st.download_button(
+        "Download Excel workbook",
+        data=make_excel({"Supplier data": frame}),
+        file_name=filename,
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        use_container_width=False,
+    )
+
+
+def display_table(frame: pd.DataFrame, height: int = 420) -> None:
+    st.dataframe(
+        frame,
+        use_container_width=True,
+        height=height,
+        hide_index=True,
+        column_config={
+            "composite_score": st.column_config.ProgressColumn("Overall score", min_value=0, max_value=100, format="%.1f"),
+            "quality_score": st.column_config.NumberColumn("Quality", format="%.1f"),
+            "delivery_score": st.column_config.NumberColumn("Delivery", format="%.1f"),
+            "sustainability_score": st.column_config.NumberColumn("Sustainability", format="%.1f"),
+            "risk_score": st.column_config.ProgressColumn("Risk exposure", min_value=0, max_value=100, format="%.1f"),
+            "carbon_kg_per_tonne": st.column_config.NumberColumn("Carbon kg CO₂e/t", format="%.1f"),
+        },
+    )
+
+
+def supplier_view(frame: pd.DataFrame) -> pd.DataFrame:
+    columns = [
+        "rank", "supplier_id", "supplier_name", "country", "region", "category",
+        "composite_score", "quality_score", "delivery_score", "risk_level",
+    ]
+    names = {
+        "rank": "Rank", "supplier_id": "Supplier ID", "supplier_name": "Supplier",
+        "country": "Country", "region": "Region", "category": "Category",
+        "composite_score": "Overall score", "quality_score": "Quality",
+        "delivery_score": "Delivery", "risk_level": "Risk",
+    }
+    return frame[columns].rename(columns=names)
+
+
+def filtered_suppliers(frame: pd.DataFrame, key: str) -> pd.DataFrame:
+    c1, c2, c3 = st.columns([1, 1, 1])
+    cats = c1.multiselect("Category", CATEGORIES, default=CATEGORIES, key=f"{key}_cat")
+    regions = c2.multiselect("Region", list(REGIONS), default=list(REGIONS), key=f"{key}_reg")
+    risks = c3.multiselect("Risk level", ["Low", "Medium", "High"], default=["Low", "Medium", "High"], key=f"{key}_risk")
+    return frame[
+        frame["category"].isin(cats)
+        & frame["region"].isin(regions)
+        & frame["risk_level"].isin(risks)
+    ].copy()
+
+
+def render_empty(message: str) -> None:
+    st.info(message)
+
+
+def score_explanation(row: pd.Series, weights: dict[str, int]) -> str:
+    contributions = {
+        DIMENSION_LABELS[k]: float(row[k]) * float(v) / 100
+        for k, v in weights.items()
+    }
+    strongest = sorted(contributions.items(), key=lambda x: x[1], reverse=True)[:2]
+    weakest = sorted(contributions.items(), key=lambda x: x[1])[:2]
+    best = ", ".join(f"{name} ({value:.1f} pts)" for name, value in strongest)
+    watch = ", ".join(f"{name} ({value:.1f} pts)" for name, value in weakest)
+    return f"Biggest score contributions: {best}. Lowest contributions under the current weighting: {watch}."
+
+
+def render_supplier_profile(row: pd.Series, weights: dict[str, int]) -> None:
+    st.markdown(f"### {row['supplier_name']}")
+    st.caption(f"{row['supplier_id']} · {row['product']} · {row['category']} · {row['country']} · {row['region']}")
+    a, b, c, d = st.columns(4)
+    a.metric("Current rank", f"#{int(row['rank'])}")
+    b.metric("Composite score", f"{row['composite_score']:.1f}/100")
+    c.metric("Risk classification", row["risk_level"])
+    d.metric("On-time delivery", f"{row['on_time_delivery_pct']:.1f}%")
+    left, right = st.columns([1.25, 1])
+    with left:
+        labels = [DIMENSION_LABELS[k] for k in DIMENSION_LABELS]
+        values = [float(row[k]) for k in DIMENSION_LABELS]
+        radar = go.Figure(go.Scatterpolar(r=values, theta=labels, fill="toself", line=dict(color=COLORS["green"], width=3)))
+        radar.update_layout(**PLOT_LAYOUT, height=330, showlegend=False,
+                            polar=dict(bgcolor="rgba(232,242,235,.48)", radialaxis=dict(range=[0, 100], gridcolor="#dce5de")))
+        st.plotly_chart(radar, use_container_width=True, key=f"profile_radar_{row['supplier_id']}")
+    with right:
+        st.markdown("**Score explanation**")
+        card_note("How this score is formed", score_explanation(row, weights))
+        st.markdown("**Operational indicators**")
+        st.write(f"- Rejection rate: **{row['rejection_rate_pct']:.2f}%**")
+        st.write(f"- Average delay: **{row['avg_delay_days']:.2f} days**")
+        st.write(f"- Carbon intensity: **{row['carbon_kg_per_tonne']:.1f} kg CO₂e/tonne**")
+        st.write(f"- Certifications listed: **{row['certifications']}**")
+    st.markdown("**Risk exposure profile**")
+    risk_fields = {
+        "Geopolitical": "geopolitical_risk", "Climate": "climate_risk",
+        "Currency": "currency_risk", "Regulatory": "regulatory_risk", "Logistics": "logistics_risk",
+    }
+    risk_df = pd.DataFrame({"Exposure": list(risk_fields), "Score": [row[v] for v in risk_fields.values()]})
+    bars = px.bar(risk_df, x="Score", y="Exposure", orientation="h", color="Score",
+                  color_continuous_scale=["#a8d5b7", "#d99a32", "#c65c51"], range_color=(0, 100))
+    bars.update_layout(**PLOT_LAYOUT, height=260, coloraxis_showscale=False, xaxis=dict(range=[0, 100], title=None))
+    st.plotly_chart(bars, use_container_width=True, key=f"profile_risk_{row['supplier_id']}")
+    st.caption("Supplier attributes, certificates, scores and risk indicators are synthetic demonstration data, not verified disclosures.")
+
+
+# ---------------------------------------------------------------------------
+# Application state and navigation
+# ---------------------------------------------------------------------------
+raw = load_data()
 if "weights" not in st.session_state:
     st.session_state.weights = DEFAULT_WEIGHTS.copy()
 if "scenario" not in st.session_state:
     st.session_state.scenario = "Balanced"
 
-raw = load_data()
+weights = st.session_state.weights.copy()
+scored = score_data(raw, weights)
 
-# Sidebar navigation and filters
-st.sidebar.markdown("## 🌱 FRESH SUPPLY")
-st.sidebar.caption("PROCUREMENT INTELLIGENCE CENTRE")
-page = st.sidebar.radio("WORKSPACE", [
-    "Executive dashboard", "Supplier directory", "Dynamic scorecard",
-    "Supplier comparison", "Sustainable sourcing", "Risk intelligence"
-])
+st.sidebar.markdown(
+    '<div style="padding:8px 4px 14px"><div style="font-size:1.35rem;font-weight:800;font-family:Manrope,sans-serif;letter-spacing:-.04em">🌿 FRESH SUPPLY</div><div style="font-size:.68rem;letter-spacing:.15em;color:#b6d0c0">PROCUREMENT INTELLIGENCE</div></div>',
+    unsafe_allow_html=True,
+)
+st.sidebar.markdown("**WORKSPACE**")
+page = st.sidebar.radio(
+    "Navigate",
+    [
+        "Executive cockpit",
+        "Supplier 360°",
+        "Supplier directory",
+        "Smart scorecard",
+        "Supplier comparison",
+        "Scenario simulator",
+        "Risk intelligence",
+        "Sustainable sourcing",
+        "Data quality & imports",
+        "Reports centre",
+    ],
+    label_visibility="collapsed",
+)
 st.sidebar.divider()
-st.sidebar.caption("DEMO DATA")
-st.sidebar.info("120 fictional suppliers · 6 regions · 6 categories")
-st.sidebar.caption("All supplier records and disruption scenarios are synthetic.")
-
-weights = st.session_state.weights
-scored_all = calculate_scores(raw, weights)
-
-def fmt_num(x):
-    return f"{x:,.1f}"
-
-def filtered_data(data):
-    c1, c2 = st.columns(2)
-    categories = c1.multiselect("Product category", CATEGORIES, default=CATEGORIES, key=f"{page}_cat")
-    regions = c2.multiselect("Sourcing region", list(REGIONS), default=list(REGIONS), key=f"{page}_reg")
-    return data[data["category"].isin(categories) & data["region"].isin(regions)].copy()
-
-def score_table(data, columns=None):
-    cols = columns or ["rank", "supplier_name", "country", "region", "category",
-                       "composite_score", "quality_score", "delivery_score", "risk_level"]
-    view = data[cols].copy()
-    rename = {"rank":"Rank","supplier_name":"Supplier","country":"Country","region":"Region",
-              "category":"Category","composite_score":"Overall score","quality_score":"Quality",
-              "delivery_score":"Delivery","risk_level":"Risk"}
-    return view.rename(columns=rename)
-
-def export_button(data, filename="fresh_supply_supplier_ranking.xlsx"):
-    buffer = io.BytesIO()
-    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
-        data.to_excel(writer, index=False, sheet_name="Supplier data")
-    st.download_button("⬇ Download Excel", buffer.getvalue(), filename,
-                       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-
+st.sidebar.markdown("**CURRENT MODEL**")
+st.sidebar.metric("Supplier universe", f"{len(raw):,}")
+st.sidebar.caption(f"{raw['region'].nunique()} regions · {raw['category'].nunique()} categories")
+st.sidebar.caption(f"Scoring profile: {st.session_state.scenario}")
 st.sidebar.divider()
-st.sidebar.markdown("**Fresh Supply**")
-st.sidebar.caption("Academic prototype · Synthetic data · v1.0")
+st.sidebar.caption("Academic prototype · Synthetic data · v2.0")
+st.sidebar.caption("No live supplier, ESG or geopolitical feeds are connected.")
 
-if page == "Executive dashboard":
-    st.title("Procurement intelligence overview")
-    st.caption("A decision-support view of supplier performance, sourcing exposure and procurement priorities.")
-    data = filtered_data(scored_all)
-    m1,m2,m3,m4 = st.columns(4)
-    m1.metric("Suppliers in view", f"{len(data)}")
-    m2.metric("Average score", f"{data.composite_score.mean():.1f}" if len(data) else "—")
-    m3.metric("High-risk suppliers", f"{(data.risk_level=='High').sum()}" if len(data) else "—")
-    m4.metric("Regions represented", f"{data.region.nunique()}" if len(data) else "—")
-    st.subheader("Supplier performance")
-    left,right = st.columns([1.25,1])
+# Global header and persistent filter context
+st.markdown('<div class="eyebrow">PROCUREMENT DECISION SUPPORT / FRESH PRODUCE</div>', unsafe_allow_html=True)
+
+if page == "Executive cockpit":
+    hero("Executive cockpit · portfolio view", "Make every sourcing decision count.", "A single view of supplier capability, operational exposure and sourcing priorities. Move from portfolio signals to supplier-level action.")
+    data = filtered_suppliers(scored, "exec")
+    avg_score = safe_mean(data, "composite_score")
+    high_risk = int((data["risk_level"] == "High").sum()) if len(data) else 0
+    medium_risk = int((data["risk_level"] == "Medium").sum()) if len(data) else 0
+    strong = int((data["composite_score"] >= 80).sum()) if len(data) else 0
+    k1, k2, k3, k4, k5 = st.columns(5)
+    k1.metric("Suppliers in view", f"{len(data):,}")
+    k2.metric("Portfolio score", f"{avg_score:.1f}" if len(data) else "—", help="Average weighted score for the current filter.")
+    k3.metric("High risk", f"{high_risk:,}", delta=f"{medium_risk} medium", delta_color="off")
+    k4.metric("Preferred candidates", f"{strong:,}", help="Suppliers scoring 80 or above under current weights.")
+    k5.metric("Regions covered", f"{data['region'].nunique()}" if len(data) else "0")
+    st.markdown("")
+    left, right = st.columns([1.3, 1])
     with left:
-        top = data.nsmallest(10, "rank").sort_values("composite_score")
-        fig = px.bar(top, x="composite_score", y="supplier_name", orientation="h",
-                     color="composite_score", color_continuous_scale=["#b7d9c4","#176b4b"],
-                     labels={"composite_score":"Composite score","supplier_name":"Supplier"})
-        fig.update_layout(height=390, coloraxis_showscale=False, margin=dict(l=10,r=10,t=20,b=10))
-        st.plotly_chart(fig, use_container_width=True)
+        section_header("Supplier leaders", "Highest-scoring suppliers under the active scorecard.")
+        if len(data):
+            leaders = data.nsmallest(8, "rank").sort_values("composite_score")
+            fig = px.bar(leaders, x="composite_score", y="supplier_name", orientation="h",
+                         color="composite_score", color_continuous_scale=["#b9d9c4", "#176b4b"],
+                         labels={"composite_score": "Composite score", "supplier_name": "Supplier"})
+            fig.update_layout(**PLOT_LAYOUT, height=370, coloraxis_showscale=False,
+                              xaxis=dict(range=[0, 100], title="Score / 100"), yaxis_title=None)
+            st.plotly_chart(fig, use_container_width=True)
+        else:
+            render_empty("No suppliers match the current filters.")
     with right:
-        region = data.groupby("region",as_index=False).agg(suppliers=("supplier_id","count"), avg_score=("composite_score","mean"))
-        fig = px.bar(region, x="region", y="suppliers", color="avg_score",
-                     color_continuous_scale="Greens", labels={"region":"Region","suppliers":"Suppliers","avg_score":"Average score"})
-        fig.update_layout(height=390, margin=dict(l=10,r=10,t=20,b=10))
-        st.plotly_chart(fig, use_container_width=True)
-    st.subheader("Top-ranked suppliers")
-    st.dataframe(score_table(data.nsmallest(8,"rank")), use_container_width=True, hide_index=True)
-    st.info("Decision support only: validate supplier claims, food-safety status and current operational conditions before procurement.")
+        section_header("Portfolio by region", "Supplier coverage and average score.")
+        if len(data):
+            region = data.groupby("region", as_index=False).agg(
+                suppliers=("supplier_id", "count"), avg_score=("composite_score", "mean")
+            )
+            fig = px.bar(region, x="suppliers", y="region", orientation="h", color="avg_score",
+                         color_continuous_scale=["#dceee2", "#176b4b"],
+                         labels={"suppliers": "Suppliers", "region": "Region", "avg_score": "Avg score"})
+            fig.update_layout(**PLOT_LAYOUT, height=370, coloraxis_showscale=False, yaxis_title=None)
+            st.plotly_chart(fig, use_container_width=True)
+    st.markdown("")
+    low, high = st.columns(2)
+    with low:
+        section_header("Portfolio risk mix")
+        if len(data):
+            counts = data["risk_level"].value_counts().reindex(["Low", "Medium", "High"], fill_value=0).rename_axis("Risk").reset_index(name="Suppliers")
+            fig = px.pie(counts, names="Risk", values="Suppliers", hole=.68,
+                         color="Risk", color_discrete_map={"Low": "#4b9b70", "Medium": "#e1ad4e", "High": "#cb685d"})
+            fig.update_layout(**PLOT_LAYOUT, height=300, legend=dict(orientation="h", y=-.08))
+            st.plotly_chart(fig, use_container_width=True)
+    with high:
+        section_header("Signals to review")
+        if high_risk:
+            card_note("High-risk exposure", f"{high_risk} suppliers are classified High in the current portfolio. Review continuity plans and qualification alternatives.", "red")
+        else:
+            card_note("No high-risk suppliers in this view", "Keep monitoring the portfolio; a low modelled risk score is not a substitute for live due diligence.", "green")
+        if len(data) and (data["food_safety_verified"] == 0).any():
+            card_note("Food-safety indicator gaps", f"{int((data['food_safety_verified'] == 0).sum())} suppliers have a negative synthetic food-safety indicator.", "amber")
+        if len(data) and (data["ethical_labour_verified"] == 0).any():
+            card_note("Ethical-labour indicator gaps", f"{int((data['ethical_labour_verified'] == 0).sum())} suppliers have a negative synthetic ethical-labour indicator.", "amber")
+    st.markdown("")
+    section_header("Top suppliers at a glance")
+    if len(data):
+        display_table(supplier_view(data.nsmallest(10, "rank")), 390)
+        export_controls(data, "fresh_supply_executive_portfolio.xlsx")
+
+elif page == "Supplier 360°":
+    hero("Supplier intelligence", "Understand the supplier behind the score.", "Explore performance, operational indicators and modelled risk in one structured profile.")
+    names = scored.sort_values("supplier_name")["supplier_name"].tolist()
+    choice = st.selectbox("Select supplier", names, index=0 if names else None)
+    if choice:
+        row = scored.loc[scored["supplier_name"] == choice].iloc[0]
+        render_supplier_profile(row, weights)
+        with st.expander("Full supplier record"):
+            st.json(row.to_dict())
 
 elif page == "Supplier directory":
-    st.title("Supplier directory")
-    st.caption("Search and filter the synthetic supplier universe.")
-    data = filtered_data(scored_all)
-    search = st.text_input("Search supplier, country or product")
-    if search:
-        mask = data.astype(str).apply(lambda col: col.str.contains(search, case=False, na=False)).any(axis=1)
+    hero("Supplier universe", "Find the right sourcing partner.", "Search, segment and shortlist suppliers using the same scoring rules used across the platform.")
+    data = filtered_suppliers(scored, "directory")
+    c1, c2 = st.columns([2, 1])
+    query = c1.text_input("Search name, ID, country, product or certification", placeholder="e.g. Thailand, Tuna, SUP-077")
+    min_score = c2.slider("Minimum score", 0, 100, 0)
+    if query:
+        mask = data.astype(str).apply(lambda col: col.str.contains(query, case=False, na=False)).any(axis=1)
         data = data[mask]
-    min_score = st.slider("Minimum composite score", 0, 100, 0)
-    risk = st.multiselect("Risk classification", ["Low","Medium","High"], default=["Low","Medium","High"])
-    data = data[(data.composite_score >= min_score) & data.risk_level.isin(risk)]
-    st.write(f"**{len(data)} suppliers found**")
-    st.dataframe(score_table(data.sort_values("rank")), use_container_width=True, hide_index=True)
-    export_button(data, "fresh_supply_supplier_directory.xlsx")
+    data = data[data["composite_score"] >= min_score]
+    st.markdown(f"**{len(data):,} suppliers found**")
+    display_table(supplier_view(data.sort_values("rank")), 520)
+    export_controls(data, "fresh_supply_supplier_directory.xlsx")
 
-elif page == "Dynamic scorecard":
-    st.title("Dynamic supplier scorecard")
-    st.caption("Configure sourcing priorities. All six weights must total 100%. Rankings recalculate when weights change.")
-    preset_cols = st.columns(4)
-    presets = {
+elif page == "Smart scorecard":
+    hero("Decision model", "Set the priorities. See the trade-offs.", "Change the six scoring weights and understand exactly how supplier rankings move. The six dimensions must total 100%.")
+    presets: dict[str, dict[str, int]] = {
         "Balanced": DEFAULT_WEIGHTS,
-        "Quality first": {"quality_score":35,"delivery_score":25,"financial_stability":10,"price_competitiveness":5,"sustainability_score":10,"certification_score":15},
-        "Cost optimised": {"quality_score":15,"delivery_score":20,"financial_stability":10,"price_competitiveness":35,"sustainability_score":10,"certification_score":10},
-        "Sustainability first": {"quality_score":20,"delivery_score":15,"financial_stability":10,"price_competitiveness":5,"sustainability_score":35,"certification_score":15}
+        "Quality first": {"quality_score": 35, "delivery_score": 25, "financial_stability": 10, "price_competitiveness": 5, "sustainability_score": 10, "certification_score": 15},
+        "Cost optimised": {"quality_score": 15, "delivery_score": 20, "financial_stability": 10, "price_competitiveness": 35, "sustainability_score": 10, "certification_score": 10},
+        "Sustainability first": {"quality_score": 20, "delivery_score": 15, "financial_stability": 10, "price_competitiveness": 5, "sustainability_score": 35, "certification_score": 15},
     }
+    preset_cols = st.columns(4)
     for col, name in zip(preset_cols, presets):
-        if col.button(name, use_container_width=True):
+        if col.button(name, use_container_width=True, type="primary" if st.session_state.scenario == name else "secondary"):
             st.session_state.weights = presets[name].copy()
-            # Update widget state as well, otherwise Streamlit retains old slider values.
             for key, value in presets[name].items():
-                st.session_state[f"weight_{key}"] = int(value)
+                st.session_state[f"weight_{key}"] = value
             st.session_state.scenario = name
             st.rerun()
-    st.markdown(f"**Active scenario:** {st.session_state.scenario}")
-    edited = {}
-    c1,c2 = st.columns(2)
-    for i,(key,label) in enumerate(DIMENSION_LABELS.items()):
-        target = c1 if i < 3 else c2
+    st.caption(f"Active profile: **{st.session_state.scenario}**")
+    left, right = st.columns(2)
+    edited: dict[str, int] = {}
+    for i, (key, label) in enumerate(DIMENSION_LABELS.items()):
+        target = left if i < 3 else right
         with target:
             edited[key] = st.slider(label, 0, 60, int(st.session_state.weights[key]), 1, key=f"weight_{key}")
     total = sum(edited.values())
+    a, b = st.columns([1, 3])
+    a.metric("Weight total", f"{total}%")
+    b.progress(min(total / 100, 1.0))
     if total == 100:
-        st.success("Weight total: 100% · Valid configuration")
+        st.success("Valid scoring configuration. Rankings below reflect these weights.")
         st.session_state.weights = edited
-        st.session_state.scenario = "Custom"
-    else:
-        st.warning(f"Weight total: {total}% · Adjust weights to exactly 100% to apply.")
-    st.progress(min(total/100,1.0))
-    st.divider()
-    if total == 100:
-        ranked = calculate_scores(raw, edited)
-        old = calculate_scores(raw, DEFAULT_WEIGHTS)
-        merged = ranked[["supplier_id","supplier_name","composite_score","rank"]].merge(
-            old[["supplier_id","rank"]], on="supplier_id", suffixes=("_new","_default"))
-        merged["rank_change"] = merged["rank_default"] - merged["rank_new"]
-        a,b,c = st.columns(3)
-        a.metric("Top supplier", ranked.iloc[0].supplier_name)
-        b.metric("Top score", f"{ranked.iloc[0].composite_score:.2f}")
-        c.metric("Suppliers re-ranked", f"{(merged.rank_change != 0).sum()}")
-        st.subheader("Updated supplier ranking")
-        st.dataframe(score_table(ranked.head(20)), use_container_width=True, hide_index=True)
-        st.subheader("Impact of changing priorities")
-        movers = merged.reindex(merged.rank_change.abs().sort_values(ascending=False).index).head(10)
-        fig = px.bar(movers, x="supplier_name", y="rank_change",
-                     color="rank_change", color_continuous_scale="RdYlGn",
-                     labels={"supplier_name":"Supplier","rank_change":"Places improved (+) / declined (-)"})
-        fig.update_layout(height=320, margin=dict(l=10,r=10,t=20,b=10), coloraxis_showscale=False)
+        if st.session_state.scenario != "Custom" and edited != presets.get(st.session_state.scenario):
+            st.session_state.scenario = "Custom"
+        ranked = score_data(raw, edited)
+        baseline = score_data(raw, DEFAULT_WEIGHTS)
+        moved = ranked[["supplier_id", "supplier_name", "rank"]].merge(
+            baseline[["supplier_id", "rank"]], on="supplier_id", suffixes=("_new", "_baseline")
+        )
+        moved["rank_change"] = moved["rank_baseline"] - moved["rank_new"]
+        x1, x2, x3 = st.columns(3)
+        x1.metric("Top-ranked supplier", ranked.iloc[0]["supplier_name"])
+        x2.metric("Top score", f"{ranked.iloc[0]['composite_score']:.2f}")
+        x3.metric("Suppliers changing rank", int((moved["rank_change"] != 0).sum()))
+        section_header("Ranking under current priorities")
+        display_table(supplier_view(ranked.head(20)), 520)
+        section_header("Largest ranking movements", "Positive means a supplier improved versus the default balanced profile.")
+        movers = moved.reindex(moved["rank_change"].abs().sort_values(ascending=False).index).head(12).sort_values("rank_change")
+        fig = px.bar(movers, x="rank_change", y="supplier_name", orientation="h", color="rank_change",
+                     color_continuous_scale=["#c96f60", "#e5e8e5", "#3d9467"],
+                     labels={"rank_change": "Places improved (+) / declined (-)", "supplier_name": "Supplier"})
+        fig.update_layout(**PLOT_LAYOUT, height=390, coloraxis_showscale=False, yaxis_title=None)
         st.plotly_chart(fig, use_container_width=True)
-        export_button(ranked, "fresh_supply_dynamic_ranking.xlsx")
+        export_controls(ranked, "fresh_supply_dynamic_scorecard.xlsx")
+    else:
+        st.warning(f"Adjust the weights by {100 - total:+d} percentage points to apply the model." if total < 100 else f"Reduce the weights by {total - 100} percentage points to apply the model.")
 
 elif page == "Supplier comparison":
-    st.title("Supplier comparison")
-    st.caption("Compare up to three suppliers across the six weighted dimensions.")
-    options = raw.supplier_name.tolist()
-    selected = st.multiselect("Choose suppliers", options, default=options[:2], max_selections=3)
+    hero("Side-by-side analysis", "Compare capability, not just rank.", "Select up to four suppliers and see strengths, weaknesses and risk trade-offs across the same dimensions.")
+    options = scored.sort_values("rank")["supplier_name"].tolist()
+    selected = st.multiselect("Choose suppliers", options, default=options[:3], max_selections=4)
     if len(selected) >= 2:
-        comp = scored_all[scored_all.supplier_name.isin(selected)]
-        metrics = list(DIMENSION_LABELS)
+        comp = scored[scored["supplier_name"].isin(selected)]
+        labels = [DIMENSION_LABELS[k] for k in DIMENSION_LABELS]
         fig = go.Figure()
         for _, row in comp.iterrows():
-            fig.add_trace(go.Scatterpolar(r=[row[m] for m in metrics], theta=[DIMENSION_LABELS[m] for m in metrics],
-                                          fill="toself", name=row.supplier_name))
-        fig.update_layout(polar=dict(radialaxis=dict(visible=True,range=[0,100])),
-                          height=480, margin=dict(l=30,r=30,t=30,b=30), legend=dict(orientation="h"))
+            fig.add_trace(go.Scatterpolar(r=[row[k] for k in DIMENSION_LABELS], theta=labels,
+                                          fill="toself", name=row["supplier_name"], opacity=.72))
+        fig.update_layout(**PLOT_LAYOUT, height=500,
+                          polar=dict(bgcolor="rgba(232,242,235,.35)", radialaxis=dict(visible=True, range=[0, 100], gridcolor="#dce5de")),
+                          legend=dict(orientation="h", y=-.14))
         st.plotly_chart(fig, use_container_width=True)
-        show_cols = ["supplier_name","country","category","composite_score"] + metrics + ["risk_score","risk_level"]
-        st.dataframe(comp[show_cols].rename(columns={"supplier_name":"Supplier","composite_score":"Overall score",
-                      "risk_score":"Risk score","risk_level":"Risk"}), use_container_width=True, hide_index=True)
+        dims = list(DIMENSION_LABELS)
+        summary = comp[["supplier_name", "country", "category", "composite_score", "risk_level"] + dims].copy()
+        st.dataframe(summary, use_container_width=True, hide_index=True)
+        best = comp.loc[comp["composite_score"].idxmax()]
+        card_note("Highest current score", f"{best['supplier_name']} leads this comparison at {best['composite_score']:.1f}/100. Check its risk profile and qualification status before making a sourcing decision.")
     else:
-        st.info("Select at least two suppliers to compare.")
+        render_empty("Select at least two suppliers to compare.")
 
-elif page == "Sustainable sourcing":
-    st.title("Sustainable sourcing")
-    st.caption("Evaluate supplier sustainability and selected ethical / food-safety indicators.")
-    data = filtered_data(scored_all)
-    min_esg = st.slider("Minimum sustainability score", 0, 100, 75)
-    ethical_only = st.checkbox("Only suppliers with verified ethical labour indicator")
-    food_only = st.checkbox("Only suppliers with verified food-safety indicator")
-    max_carbon = st.slider("Maximum carbon footprint (kg CO₂e per tonne)", 10, 120, 80)
-    data = data[data.sustainability_score >= min_esg]
-    data = data[data.carbon_kg_per_tonne <= max_carbon]
-    if ethical_only: data = data[data.ethical_labour_verified == 1]
-    if food_only: data = data[data.food_safety_verified == 1]
-    a,b,c = st.columns(3)
-    a.metric("Qualifying suppliers", len(data))
-    b.metric("Average sustainability", f"{data.sustainability_score.mean():.1f}" if len(data) else "—")
-    c.metric("Average carbon footprint", f"{data.carbon_kg_per_tonne.mean():.1f}" if len(data) else "—")
-    st.dataframe(data[["supplier_name","country","category","sustainability_score","carbon_kg_per_tonne",
-                       "ethical_labour_verified","food_safety_verified","certifications"]].rename(columns={
-        "supplier_name":"Supplier","sustainability_score":"Sustainability","carbon_kg_per_tonne":"kg CO₂e/tonne",
-        "ethical_labour_verified":"Ethical indicator","food_safety_verified":"Food safety indicator"}),
-        use_container_width=True, hide_index=True)
-    st.caption("The indicators are simulated fields, not independently audited ESG certifications or verified emissions disclosures.")
+elif page == "Scenario simulator":
+    hero("Scenario planning", "Stress-test the sourcing portfolio.", "Explore illustrative supplier disruption and cost scenarios. Outputs are directional simulations using synthetic data, not forecasts.")
+    ranked = scored.copy()
+    candidates = ranked.nsmallest(5, "rank")["supplier_name"].tolist()
+    supplier = st.selectbox("Supplier affected", candidates)
+    shock = st.selectbox("Scenario", ["Supplier unavailable", "Input price increase", "Delivery performance decline", "Risk exposure increase"])
+    magnitude = st.slider("Scenario severity", 5, 50, 20, 5, format="%d%%")
+    row = ranked.loc[ranked["supplier_name"] == supplier].iloc[0]
+    remaining = ranked[ranked["supplier_name"] != supplier]
+    if shock == "Supplier unavailable":
+        st.subheader("Continuity view")
+        replacement = remaining.iloc[0]
+        gap = max(0.0, float(row["composite_score"] - replacement["composite_score"]))
+        a, b, c = st.columns(3)
+        a.metric("Affected supplier", row["supplier_name"])
+        b.metric("Next-ranked alternative", replacement["supplier_name"])
+        c.metric("Score difference", f"{gap:.1f} points")
+        card_note("Suggested continuity action", f"Review qualification and capacity for {replacement['supplier_name']}. This is a ranking-based alternative, not confirmation of available capacity.")
+    elif shock == "Input price increase":
+        assumed = float(row["price_competitiveness"])
+        adjusted = max(0, assumed - magnitude * 1.2)
+        st.subheader("Illustrative price competitiveness impact")
+        a, b = st.columns(2)
+        a.metric("Current price score", f"{assumed:.1f}")
+        b.metric("Scenario price score", f"{adjusted:.1f}", delta=f"{adjusted-assumed:.1f}", delta_color="inverse")
+        changed = row.copy()
+        changed["price_competitiveness"] = adjusted
+        new_score = sum(float(changed[k]) * float(v) / 100 for k, v in weights.items())
+        st.metric("Adjusted composite score", f"{new_score:.2f}", delta=f"{new_score-row['composite_score']:.2f}", delta_color="inverse")
+        card_note("Model assumption", "The price score is reduced by 1.2 points per 1% shock, capped at zero. This is a scenario assumption, not an observed price elasticity.", "amber")
+    elif shock == "Delivery performance decline":
+        current = float(row["delivery_score"])
+        adjusted = max(0, current * (1 - magnitude / 100))
+        changed = row.copy()
+        changed["delivery_score"] = adjusted
+        new_score = sum(float(changed[k]) * float(v) / 100 for k, v in weights.items())
+        a, b, c = st.columns(3)
+        a.metric("Current delivery score", f"{current:.1f}")
+        b.metric("Scenario delivery score", f"{adjusted:.1f}")
+        c.metric("Adjusted composite", f"{new_score:.2f}", delta=f"{new_score-row['composite_score']:.2f}", delta_color="inverse")
+    else:
+        current = float(row["risk_score"])
+        adjusted = min(100, current * (1 + magnitude / 100))
+        st.metric("Current risk score", f"{current:.1f}")
+        st.metric("Scenario risk score", f"{adjusted:.1f}", delta=f"{adjusted-current:.1f}", delta_color="inverse")
+        level = "High" if adjusted >= 65 else ("Medium" if adjusted >= 40 else "Low")
+        st.metric("Scenario risk band", level)
+    st.divider()
+    st.caption("Scenario outputs are illustrative. Validate commercial terms, inventory cover, logistics capacity and live supplier conditions separately.")
 
 elif page == "Risk intelligence":
-    st.title("Supplier risk intelligence")
-    st.caption("Illustrative risk exposure model. Scores are synthetic and are not live geopolitical or weather feeds.")
-    data = filtered_data(scored_all)
-    risk_filter = st.multiselect("Risk level", ["Low","Medium","High"], default=["Medium","High"])
-    data = data[data.risk_level.isin(risk_filter)]
-    a,b,c = st.columns(3)
-    a.metric("Suppliers shown", len(data))
-    b.metric("High risk", int((data.risk_level=="High").sum()))
-    c.metric("Average risk score", f"{data.risk_score.mean():.1f}" if len(data) else "—")
-    risk_cols = ["geopolitical_risk","climate_risk","currency_risk","regulatory_risk","logistics_risk"]
-    risk_labels = ["Geopolitical","Climate","Currency","Regulatory","Logistics"]
-    region_risk = data.groupby("region",as_index=False).risk_score.mean()
-    fig = px.bar(region_risk, x="region", y="risk_score", color="risk_score",
-                 color_continuous_scale="Reds", labels={"region":"Region","risk_score":"Average risk score"})
+    hero("Resilience & continuity", "See where exposure is concentrated.", "Prioritise supplier reviews by modelled risk and understand which exposure factors drive the portfolio view.")
+    data = filtered_suppliers(scored, "risk")
+    risk_factors = {
+        "Geopolitical": "geopolitical_risk", "Climate": "climate_risk",
+        "Currency": "currency_risk", "Regulatory": "regulatory_risk", "Logistics": "logistics_risk",
+    }
+    a, b, c, d = st.columns(4)
+    a.metric("Suppliers in view", len(data))
+    b.metric("High risk", int((data["risk_level"] == "High").sum()))
+    c.metric("Average risk", f"{safe_mean(data, 'risk_score'):.1f}")
+    d.metric("Average delay", f"{safe_mean(data, 'avg_delay_days'):.2f} days")
+    left, right = st.columns(2)
+    with left:
+        section_header("Risk by region")
+        if len(data):
+            region = data.groupby("region", as_index=False)["risk_score"].mean().sort_values("risk_score")
+            fig = px.bar(region, x="risk_score", y="region", orientation="h", color="risk_score",
+                         color_continuous_scale=["#b7d9c4", "#d99a32", "#c65c51"], range_color=(0, 100))
+            fig.update_layout(**PLOT_LAYOUT, height=350, coloraxis_showscale=False, xaxis=dict(range=[0,100]), yaxis_title=None)
+            st.plotly_chart(fig, use_container_width=True)
+    with right:
+        section_header("Exposure drivers")
+        if len(data):
+            factor = pd.DataFrame({"Exposure": risk_factors.keys(), "Average score": [safe_mean(data, v) for v in risk_factors.values()]})
+            fig = px.bar(factor, x="Average score", y="Exposure", orientation="h", color="Average score",
+                         color_continuous_scale=["#b7d9c4", "#d99a32", "#c65c51"])
+            fig.update_layout(**PLOT_LAYOUT, height=350, coloraxis_showscale=False, xaxis=dict(range=[0,100]), yaxis_title=None)
+            st.plotly_chart(fig, use_container_width=True)
+    section_header("Risk register")
+    if len(data):
+        cols = ["supplier_id", "supplier_name", "country", "category", "risk_score", "risk_level"] + list(risk_factors.values())
+        risk_view = data[cols].sort_values("risk_score", ascending=False)
+        st.dataframe(risk_view, use_container_width=True, hide_index=True)
+        export_controls(risk_view, "fresh_supply_risk_register.xlsx")
+    else:
+        render_empty("No suppliers match these filters.")
+
+elif page == "Sustainable sourcing":
+    hero("Responsible sourcing", "Balance supplier performance and sustainability.", "Explore environmental and selected social indicators while keeping simulated indicators clearly separate from audited ESG evidence.")
+    data = filtered_suppliers(scored, "esg")
+    c1, c2, c3 = st.columns(3)
+    min_esg = c1.slider("Minimum sustainability score", 0, 100, 70)
+    max_carbon = c2.slider("Maximum carbon intensity", 10, 120, 80, help="kg CO₂e per tonne in this synthetic dataset.")
+    verified_ethics = c3.toggle("Require positive ethical-labour indicator", value=False)
+    verified_food = st.toggle("Require positive food-safety indicator", value=False)
+    data = data[(data["sustainability_score"] >= min_esg) & (data["carbon_kg_per_tonne"] <= max_carbon)]
+    if verified_ethics:
+        data = data[data["ethical_labour_verified"] == 1]
+    if verified_food:
+        data = data[data["food_safety_verified"] == 1]
+    a, b, c = st.columns(3)
+    a.metric("Qualifying suppliers", len(data))
+    b.metric("Average sustainability", f"{safe_mean(data, 'sustainability_score'):.1f}")
+    c.metric("Average carbon intensity", f"{safe_mean(data, 'carbon_kg_per_tonne'):.1f} kg/t")
+    if len(data):
+        scatter = px.scatter(data, x="carbon_kg_per_tonne", y="sustainability_score",
+                             color="region", size="composite_score", hover_name="supplier_name",
+                             labels={"carbon_kg_per_tonne": "Carbon kg CO₂e / tonne", "sustainability_score": "Sustainability score"})
+        scatter.update_layout(**PLOT_LAYOUT, height=420)
+        st.plotly_chart(scatter, use_container_width=True)
+        st.dataframe(data[["supplier_name", "country", "category", "sustainability_score",
+                           "carbon_kg_per_tonne", "ethical_labour_verified", "food_safety_verified",
+                           "certifications"]], use_container_width=True, hide_index=True)
+        export_controls(data, "fresh_supply_sustainable_sourcing.xlsx")
+    st.caption("All ESG, certification and emissions indicators are synthetic. They are not audited or independently verified.")
+
+elif page == "Data quality & imports":
+    hero("Data operations", "Know what is in the model.", "Inspect dataset completeness, validate uploaded supplier files and understand the limits of the current synthetic data.")
+    data = raw.copy()
+    missing = data.isna().sum()
+    duplicate_ids = int(data["supplier_id"].duplicated().sum())
+    a, b, c, d = st.columns(4)
+    a.metric("Records", len(data))
+    b.metric("Columns", len(data.columns))
+    c.metric("Missing cells", int(missing.sum()))
+    d.metric("Duplicate IDs", duplicate_ids)
+    section_header("Data completeness by field")
+    completeness = pd.DataFrame({"Field": data.columns, "Completeness": [100 * (1 - data[c].isna().mean()) for c in data.columns]})
+    fig = px.bar(completeness.sort_values("Completeness"), x="Completeness", y="Field", orientation="h",
+                 color="Completeness", color_continuous_scale=["#c65c51", "#e1ad4e", "#4b9b70"])
+    fig.update_layout(**PLOT_LAYOUT, height=550, coloraxis_showscale=False, xaxis=dict(range=[0,100]))
     st.plotly_chart(fig, use_container_width=True)
-    st.subheader("Supplier risk register")
-    display = data[["supplier_name","country","category","risk_score","risk_level"]+risk_cols].sort_values("risk_score",ascending=False)
-    st.dataframe(display.rename(columns={"supplier_name":"Supplier","risk_score":"Overall risk",
-        "risk_level":"Risk","geopolitical_risk":"Geopolitical","climate_risk":"Climate",
-        "currency_risk":"Currency","regulatory_risk":"Regulatory","logistics_risk":"Logistics"}),
-        use_container_width=True, hide_index=True)
-    st.warning("Illustrative alert: suppliers with a High classification should trigger procurement review and contingency planning. No real-time event is being reported.")
+    section_header("Upload a supplier dataset for validation")
+    upload = st.file_uploader("Upload CSV or Excel", type=["csv", "xlsx"])
+    if upload:
+        try:
+            candidate = pd.read_csv(upload) if upload.name.lower().endswith(".csv") else pd.read_excel(upload)
+            required = set(DEFAULT_WEIGHTS) | {"supplier_id", "supplier_name", "country", "region", "category"}
+            missing_columns = sorted(required - set(candidate.columns))
+            if missing_columns:
+                st.error("Missing required columns: " + ", ".join(missing_columns))
+            else:
+                numeric = list(DEFAULT_WEIGHTS)
+                invalid = {col: int(pd.to_numeric(candidate[col], errors="coerce").isna().sum()) for col in numeric}
+                invalid = {key: value for key, value in invalid.items() if value}
+                if invalid:
+                    st.error(f"Non-numeric or blank score values: {invalid}")
+                elif candidate[numeric].apply(lambda col: ~col.between(0,100)).any().any():
+                    st.error("Score dimensions must be between 0 and 100.")
+                else:
+                    candidate[numeric] = candidate[numeric].apply(pd.to_numeric)
+                    st.success(f"Validation passed for {len(candidate):,} rows. Uploaded file is preview-only and has not replaced the active dataset.")
+                    st.dataframe(candidate.head(20), use_container_width=True, hide_index=True)
+                    st.download_button("Download validated preview", candidate.to_csv(index=False).encode("utf-8"), "validated_supplier_preview.csv", "text/csv")
+        except Exception as exc:
+            st.error(f"Could not read this file: {exc}")
+    st.caption("The active dataset remains the bundled synthetic supplier file. Import validation does not change saved model data.")
+
+elif page == "Reports centre":
+    hero("Decision-ready outputs", "Package the evidence behind your sourcing view.", "Generate an Excel workbook with portfolio rankings, risk register, sustainability view and the scoring configuration used.")
+    ranked = scored.sort_values("rank").copy()
+    risk = ranked[ranked["risk_level"].isin(["Medium", "High"])].sort_values("risk_score", ascending=False)
+    esg = ranked.sort_values(["sustainability_score", "carbon_kg_per_tonne"], ascending=[False, True])
+    config = pd.DataFrame({"Dimension": [DIMENSION_LABELS[k] for k in weights],
+                           "Weight (%)": [weights[k] for k in weights]})
+    readme = pd.DataFrame({
+        "Note": [
+            "Fresh Supply is an academic procurement decision-support prototype.",
+            "All supplier records and indicators in the bundled dataset are synthetic.",
+            "Composite score is the weighted sum of six 0-100 higher-is-better dimensions.",
+            "Risk is shown as a separate exposure layer, not as a seventh scorecard dimension.",
+            "Scenario outputs are illustrative assumptions, not forecasts.",
+            "Supplier qualification and due diligence must be completed independently.",
+        ]
+    })
+    st.metric("Suppliers included in report", len(ranked))
+    st.metric("Current scoring profile", st.session_state.scenario)
+    st.dataframe(config, use_container_width=True, hide_index=True)
+    workbook = make_excel({
+        "Executive ranking": ranked,
+        "Risk register": risk,
+        "Sustainable sourcing": esg,
+        "Score configuration": config,
+        "Read me": readme,
+    })
+    st.download_button(
+        "Download complete procurement workbook",
+        data=workbook,
+        file_name="fresh_supply_procurement_intelligence.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        type="primary",
+    )
+    st.caption("Workbook includes current weights, ranking, medium/high risk suppliers, sustainability metrics and data-integrity notes.")
 
 st.divider()
-st.caption("FRESH SUPPLY · Academic prototype · All supplier records, scores and risk indicators are synthetic. This tool supports, but does not replace, procurement due diligence.")
+st.markdown(
+    '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#7b8981;font-size:.76rem"><span>FRESH SUPPLY · PROCUREMENT INTELLIGENCE PLATFORM · V2.0</span><span>Academic prototype · Synthetic supplier universe · Not live market intelligence</span></div>',
+    unsafe_allow_html=True,
+)
