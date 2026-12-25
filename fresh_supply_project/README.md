@@ -1,22 +1,25 @@
-# Fresh Supply Analytics Intelligence Centre
+# Fresh Supply | Procurement Intelligence Platform
 
-A local-first, responsive procurement decision-support prototype for a fresh produce supply chain. The application uses a reproducible synthetic dataset of 120 fictional suppliers across six regions and six product categories.
+Fresh Supply is an academic procurement decision-support prototype for exploring supplier capability, sourcing concentration, sustainability indicators and illustrative supply-chain risk scenarios.
 
-## What is included
+## Version 2.0 experience
 
-- Executive dashboard
-- Supplier directory with filters and Excel export
-- Configurable six-dimension weighted supplier scorecard
-- Four sourcing weight presets and custom weights
-- Supplier comparison with radar chart
-- Sustainable sourcing filters
-- Separate supplier risk intelligence view
-- Reproducible synthetic data generator
-- Basic automated tests
+The Streamlit application includes:
 
-## Important academic and data-integrity notes
+- **Executive cockpit** — portfolio KPIs, supplier leaders, regional coverage, risk mix and review signals.
+- **Supplier 360°** — detailed supplier profile, six-dimension radar chart, model score explanation, operating indicators and risk-factor profile.
+- **Supplier directory** — searchable, filterable supplier universe with Excel export.
+- **Smart scorecard** — six adjustable weights, four presets, ranking movements and exports.
+- **Supplier comparison** — side-by-side capability radar chart for up to four suppliers.
+- **Scenario simulator** — illustrative supplier unavailability, price shock, delivery decline and risk increase scenarios.
+- **Risk intelligence** — portfolio risk by region and exposure driver, with a prioritised risk register.
+- **Sustainable sourcing** — sustainability and carbon-intensity exploration with synthetic indicator filters.
+- **Data quality & imports** — completeness checks and preview-only validation for uploaded CSV or Excel supplier files.
+- **Reports centre** — consolidated Excel workbook with rankings, risk register, sustainability view, scoring configuration and data notes.
 
-All supplier names, supplier scores, operational indicators, emissions values, certifications and risk indicators are synthetic and generated for demonstration. They are not real supplier disclosures, audited ESG information, live geopolitical intelligence or verified industry statistics.
+## Data and decision integrity
+
+All records and attributes in the bundled dataset are synthetic and generated for demonstration. Supplier names, scores, delivery metrics, carbon values, certificates and risk indicators are not real supplier disclosures, audited ESG information, live geopolitical intelligence or verified industry statistics.
 
 The scorecard has six dimensions:
 1. Quality
@@ -26,72 +29,44 @@ The scorecard has six dimensions:
 5. Sustainability
 6. Certifications
 
-Supplier risk is assessed separately using five illustrative exposure factors: geopolitical, climate, currency, regulatory and logistics risk. Risk is not silently added as a seventh weighted scorecard dimension.
+The composite score is the weighted sum of the six 0–100 higher-is-better dimensions:
 
-The default score is:
 `sum(dimension_score * dimension_weight / 100)`
 
-All six dimension scores are on a 0-100 higher-is-better scale. The six weights must total exactly 100%.
+Weights must total exactly 100%. Supplier risk remains a separate exposure layer and is not silently added as a seventh scorecard dimension.
 
-## Run locally (Windows)
+Scenario simulations use explicit illustrative assumptions. They are not forecasts, price elasticity estimates or statements about actual supplier capacity.
 
-1. Install Python 3.10 or newer.
-2. Extract this ZIP.
-3. Open a terminal in the extracted `fresh_supply_project` folder.
-4. Create and activate a virtual environment:
+Uploaded files are validated and previewed only. They do not replace the bundled dataset or persist across sessions.
 
-```powershell
-py -m venv .venv
-.venv\Scripts\activate
+## Run in GitHub Codespaces or locally
+
+1. Open the `fresh_supply_project` folder.
+2. Install dependencies:
+
+```bash
+python -m pip install -r requirements.txt
 ```
 
-5. Install dependencies:
+3. Start the app:
 
-```powershell
-pip install -r requirements.txt
+```bash
+streamlit run app.py --server.address 0.0.0.0 --server.port 8501
 ```
 
-6. Run the application:
+4. In Codespaces, open the **Ports** panel and use the forwarded address for port 8501.
+
+For local Windows use:
 
 ```powershell
 streamlit run app.py
 ```
 
-Open `http://localhost:8501`.
-
-## Regenerate synthetic supplier data
-
-```powershell
-python -m src.data_generator
-```
-
-This writes `data/suppliers.csv` using a fixed seed for reproducibility.
-
 ## Run tests
 
-```powershell
+```bash
 pytest -q
 ```
-
-## Free online deployment
-
-1. Create a GitHub repository and upload the project files.
-2. Sign in to Streamlit Community Cloud using GitHub.
-3. Create a new app, select the repository, branch and `app.py`.
-4. Deploy and copy the generated public URL.
-5. Open the URL in a private/incognito browser and test on both laptop and phone.
-
-Free hosting availability, sleep behaviour and resource limits are controlled by the hosting provider and may change. Deployment is not included in this ZIP and must be completed and verified separately.
-
-## Suggested five-minute demonstration
-
-1. Open Executive dashboard and explain the supplier universe.
-2. Filter the Supplier directory to Vegetables and one or more regions.
-3. Open Dynamic scorecard, select Cost optimised, then Quality first.
-4. Explain the resulting ranking changes.
-5. Compare two or three suppliers.
-6. Apply ESG filters.
-7. Open Risk intelligence and explain the separate risk layer.
 
 ## Project structure
 
@@ -109,3 +84,10 @@ fresh_supply_project/
 └── tests/
     └── test_scoring.py
 ```
+
+## Limitations
+
+- Supplier data is synthetic; external supplier systems and live feeds are not connected.
+- ESG, food-safety, ethical-labour and certification fields are illustrative flags, not audit evidence.
+- This prototype does not approve suppliers, award contracts or replace procurement due diligence.
+- Codespaces and other hosted development environments have usage and inactivity limits; the forwarded development app is not permanent production hosting.
