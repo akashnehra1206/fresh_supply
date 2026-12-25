@@ -393,7 +393,7 @@ with st.expander("Quick guide: how to use Fresh Supply", expanded=page == "Execu
     with guide3:
         quick_step("03 · Make a shortlist", "Evaluate and source", "Compare suppliers, set buying requirements and review the shortlist.")
     with guide4:
-        quick_step("04 · Check before action", "Review risk and evidence", "Check sustainability, assumptions and required due diligence. Use AI to explain the evidence.")
+        quick_step("04 · Check before action", "Review risk, news and evidence", "Check supplier risk, recent disruption headlines, ESG signals and the evidence needed before selection.")
     st.caption("Overall supplier score measures performance across six weighted dimensions. Risk is a separate view of possible exposure, not a seventh scorecard dimension.")
 
 if page == "Executive cockpit":
@@ -1339,7 +1339,7 @@ elif page == "Reports centre":
     hero("Decision-ready outputs", "Package the evidence behind your sourcing view.", "Generate an Excel workbook with portfolio rankings, risk register, sustainability view and the scoring configuration used.")
     ranked = scored.sort_values("rank").copy()
     risk = ranked[ranked["risk_level"].isin(["Medium", "High"])].sort_values("risk_score", ascending=False)
-    esg = ranked.sort_values(["sustainability_score", "carbon_kg_per_tonne"], ascending=[False, True])
+    esg = rank_sustainable_suppliers(ranked, environmental_weight=60, top_n=max(1, len(ranked)))
     config = pd.DataFrame({"Dimension": [DIMENSION_LABELS[k] for k in weights],
                            "Weight (%)": [weights[k] for k in weights]})
     readme = pd.DataFrame({
@@ -1359,7 +1359,7 @@ elif page == "Reports centre":
     workbook = make_excel({
         "Executive ranking": ranked,
         "Risk register": risk,
-        "Sustainable sourcing": esg,
+        "ESG supplier ranking": esg,
         "Score configuration": config,
         "Read me": readme,
     })
