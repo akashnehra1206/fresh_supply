@@ -15,6 +15,9 @@ def recommend_suppliers(
     require_food_safety: bool = False,
     require_ethical_labour: bool = False,
     top_n: int = 5,
+    required_monthly_volume_tonnes: float | None = None,
+    max_unit_price_usd_per_kg: float | None = None,
+    min_cold_chain_score: float | None = None,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Create an explainable shortlist using the active composite score and buyer gates."""
     if category not in set(frame["category"].dropna().astype(str)):
@@ -41,6 +44,25 @@ def recommend_suppliers(
         eligible = eligible[eligible["food_safety_verified"].astype(int).eq(1)]
     if require_ethical_labour and "ethical_labour_verified" in eligible:
         eligible = eligible[eligible["ethical_labour_verified"].astype(int).eq(1)]
+
+    if required_monthly_volume_tonnes is not None:
+        required_volume = float(required_monthly_volume_tonnes)
+        if required_volume < 0:
+            raise ValueError("Required monthly volume cannot be negative.")
+        if "monthly_capacity_tonnes" in eligible:
+            eligible = eligible[eligible["monthly_capacity_tonnes"].astype(float) >= required_volume]
+        if "minimum_order_tonnes" in eligible:
+            eligible = eligible[eligible["minimum_order_tonnes"].astype(float) <= required_volume]
+
+    if max_unit_price_usd_per_kg is not None:
+        price_ceiling = float(max_unit_price_usd_per_kg)
+        if price_ceiling <= 0:
+            raise ValueError("Maximum indicative unit price must be greater than zero.")
+        if "estimated_unit_price_usd_per_kg" in eligible:
+            eligible = eligible[eligible["estimated_unit_price_usd_per_kg"].astype(float) <= price_ceiling]
+
+    if min_cold_chain_score is not None and "cold_chain_score" in eligible:
+        eligible = eligible[eligible["cold_chain_score"].astype(float) >= float(min_cold_chain_score)]
 
     eligible = eligible.sort_values(["composite_score", "risk_score", "supplier_id"], ascending=[False, True, True]).copy()
     notes = []
@@ -71,6 +93,9 @@ def recommend_suppliers(
         "minimum_delivery_score": float(min_delivery),
         "require_food_safety_indicator": bool(require_food_safety),
         "require_ethical_labour_indicator": bool(require_ethical_labour),
+        "required_monthly_volume_tonnes": required_monthly_volume_tonnes,
+        "maximum_indicative_unit_price_usd_per_kg": max_unit_price_usd_per_kg,
+        "minimum_cold_chain_score": min_cold_chain_score,
     }
     summary = {
         "eligible_count": int(len(eligible)),
