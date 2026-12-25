@@ -59,3 +59,77 @@ def test_ai_context_matches_singular_product_names():
     assert context["supplier_count_in_scope"] == int((df["product"] == "Tomatoes").sum())
     assert len(context["supplier_evidence"]) == context["supplier_count_in_scope"]
     assert all(row["product"] == "Tomatoes" for row in context["supplier_evidence"])
+
+
+def test_sourcing_shortlist_respects_buyer_gates():
+    from src.decision_engine import recommend_suppliers
+
+    df = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
+    shortlist, summary = recommend_suppliers(
+        df,
+        category="Vegetables",
+        risk_ceiling=100,
+        min_quality=0,
+        min_delivery=0,
+        top_n=5,
+    )
+    assert len(shortlist) == 5
+    assert summary["eligible_count"] == int((df["category"] == "Vegetables").sum())
+    assert shortlist["composite_score"].is_monotonic_decreasing
+
+
+def test_sourcing_shortlist_can_require_compliance_indicators():
+    from src.decision_engine import recommend_suppliers
+
+    df = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
+    shortlist, _ = recommend_suppliers(
+        df,
+        category="Vegetables",
+        risk_ceiling=100,
+        require_food_safety=True,
+        require_ethical_labour=True,
+        top_n=20,
+    )
+    assert (shortlist["food_safety_verified"] == 1).all()
+    assert (shortlist["ethical_labour_verified"] == 1).all()
+
+
+def test_perishability_assessment_uses_explicit_planning_inputs():
+    from src.decision_engine import assess_perishability
+
+    df = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
+    result = assess_perishability(df, "Vegetables", "Tomatoes", 500, 30, 1, 4)
+    assert len(result) > 0
+    assert (result["expected_arrival_days"] == 1 + result["avg_delay_days"]).all()
+    assert (result["freshness_buffer_days"] == result["remaining_shelf_life_at_receipt_days"] - 4).all()
+    assert set(result["freshness_status"]).issubset({"Viable", "Tight", "Infeasible"})
+
+
+def test_risk_watchlist_flags_low_service_and_exposure():
+    from src.decision_engine import build_risk_watchlist
+
+    df = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
+    watch = build_risk_watchlist(df, risk_threshold=0, min_on_time_pct=100, max_avg_delay_days=0)
+    assert len(watch) == len(df)
+    assert watch["review_flags"].str.len().gt(0).all()
+
+
+def test_award_pack_never_authorises_an_award():
+    from src.decision_engine import build_award_pack, recommend_suppliers
+
+    df = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
+    shortlist, summary = recommend_suppliers(df, "Vegetables", risk_ceiling=100, top_n=3)
+    pack = build_award_pack(shortlist, summary)
+    assert pack["award_authorised"] is False
+    assert len(pack["recommended_supplier_ids"]) == 3
+    assert pack["required_human_checks"]
+
+
+def test_document_extraction_reads_plain_text_locally():
+    from src.document_intelligence import build_document_context, extract_document_text
+    import json
+
+    text, metadata = extract_document_text("supplier_notes.txt", b"Supplier: Example Foods\\nCertificate expiry: 2027-01-01")
+    payload = json.loads(build_document_context("supplier_notes.txt", text, metadata))
+    assert "Example Foods" in payload["extracted_text"]
+    assert "untrusted" in payload["handling"].lower()
