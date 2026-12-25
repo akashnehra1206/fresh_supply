@@ -38,9 +38,9 @@ Fresh Supply is intended to support five practical jobs:
 6. Review the disruption news signals, supplier-risk and ESG rankings, ask the AI Advisor to explain trade-offs, and export the decision pack.
 7. Before a real award, obtain current quotations and verify capacity, delivery commitments, certificates, food safety, traceability, cold-chain arrangements and contract terms.
 
-### Expanded synthetic supplier universe
+### Balanced 120-supplier synthetic universe
 
-The application generates **600 reproducible fictional supplier records** across 6 regions, 6 product categories, 24 product types and 6 supplier profiles. This expands the 120-supplier reference in the original assignment brief; the larger universe is used to demonstrate broader comparisons. The combinations provide wider comparisons across different sourcing contexts. The data includes:
+The application generates **120 reproducible fictional supplier records** using a stratified design. The sample deliberately keeps the assignment's requested size while broadening the supplier mix. It covers all 6 regions and all 6 categories, with exactly 20 suppliers in each region and category; all 24 product types appear exactly 5 times; all 6 supplier profiles appear exactly 20 times. Every one of the 36 region-category combinations has at least 3 suppliers (most have 3, with a balanced subset of combinations represented by 5 suppliers). This gives breadth without inflating the supplier count. The data includes:
 
 - Supplier performance: quality, delivery, financial stability, price competitiveness, sustainability and certification scores.
 - Commercial fit: illustrative USD/kg price, minimum order quantity, monthly capacity and payment terms.
@@ -48,13 +48,13 @@ The application generates **600 reproducible fictional supplier records** across
 - Freshness and evidence: cold-chain and traceability indicators, food-safety and ethical-labour flags.
 - Risk and sustainability: separate geopolitical, climate, currency, regulatory and logistics exposures, plus carbon intensity.
 
-The supplier profiles create trade-offs, such as service leaders, cost-efficient suppliers, quality specialists, sustainable producers, growing suppliers and higher-exposure suppliers. The data is deterministic for repeatable demonstrations.
+The supplier profiles create trade-offs, such as service leaders, cost-efficient suppliers, quality specialists, sustainable producers, growing suppliers and higher-exposure suppliers. The data is deterministic for repeatable demonstrations. The 120-row design balances every main dimension: six regions × six categories, 24 products, and six supplier archetypes. Supplier performance attributes are generated independently around those strata, creating varied trade-offs rather than implying that every supplier has the same strengths.
 
 The indicative prices are product-level synthetic reference values, not live market quotations or landed costs. Capacity, service, delay, certifications, compliance, carbon and risk values are also synthetic. The app does not measure actual procurement savings, service improvements or ROI because no real transaction or outcome history is available.
 
 ## Data and decision integrity
 
-All records and attributes are synthetic and generated for demonstration. When the bundled CSV is an older, smaller version, the app generates the 600-record dataset in memory using a fixed seed. Supplier names, scores, indicative prices, capacity, delivery metrics, carbon values, certificates and risk indicators are not real supplier disclosures, audited ESG information, live geopolitical intelligence or verified industry statistics.
+All records and attributes are synthetic and generated for demonstration. When the bundled CSV is missing, outdated or does not contain exactly 120 records with the required procurement fields, the app generates the balanced 120-record dataset in memory using a fixed seed. Supplier names, scores, indicative prices, capacity, delivery metrics, carbon values, certificates and risk indicators are not real supplier disclosures, audited ESG information, live geopolitical intelligence or verified industry statistics.
 
 The scorecard has six dimensions:
 1. Quality
@@ -111,7 +111,7 @@ pytest -q
 fresh_supply_project/
 ├── app.py
 ├── requirements.txt
-├── README.md
+├── README.md\n├── Fresh_Supply_Project_Documentation.docx\n├── Fresh_Supply_Group_Assignment_Presentation.pptx
 ├── data/
 │   └── suppliers.csv
 ├── src/
