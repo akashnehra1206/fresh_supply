@@ -12,7 +12,7 @@ The Streamlit application is organised into seven focused workspaces:
 - **AI Procurement Advisor** — grounded sourcing Q&A and document intelligence, with clear limits on synthetic data and human review.
 - **Supplier Evaluation** — supplier directory and profiles, six-dimension weighted scorecard, ranking movements and side-by-side comparisons.
 - **Smart Sourcing** — eligibility-based supplier shortlisting, decision-pack export and a fresh-produce perishability what-if planner.
-- **Risk Intelligence** — supplier risk watchlist, portfolio exposure analysis, illustrative scenarios and a news-based disruption monitor.
+- **Risk Intelligence** — supplier risk watchlist, a separate synthetic-history predictive risk lab, portfolio exposure analysis, illustrative scenarios, supplier-linked news signals and country-level weather forecasts with an in-app review queue.
 - **Sustainable Sourcing** — a ranked ESG view that blends environmental and ethical-sourcing indicators, with adjustable priorities and transparent filters.
 - **Data & Reports** — data completeness checks, preview-only imports and a consolidated procurement workbook.
 
@@ -24,8 +24,8 @@ Fresh Supply is intended to support five practical jobs:
 
 1. **Screen a broad supplier universe.** Apply one six-dimension scorecard and buyer-defined gates to create a consistent starting shortlist.
 2. **Check buying fit before outreach.** Review synthetic indicative price, minimum order, monthly capacity, lead time, delivery and cold-chain indicators. This helps identify questions to resolve with suppliers before an RFQ or negotiation.
-3. **Protect fresh-produce availability.** Use buyer-entered demand, shelf-life and transit assumptions to test whether a supplier's modelled delay could leave enough freshness buffer.
-4. **Prepare for disruption.** Review recent external news headlines, then use the separate supplier-risk layer and watchlist to identify where continuity checks and backup qualification may be needed.
+3. **Protect fresh-produce availability.** Use buyer-entered demand, shelf-life and transit assumptions, synthetic supplier delays and a configurable cold-chain quality-loss allowance to test the remaining freshness buffer.
+4. **Prepare for disruption.** Review GDELT news headlines matched only when a supplier country or region is named in the headline, combine these with Open-Meteo country-level forecasts, and manage potential exposure in the in-app review queue.
 5. **Explain and document a decision.** Use AI to explain evidence and trade-offs, then export a shortlist/decision pack and complete the required human checks.
 
 ### Recommended buyer workflow
@@ -134,11 +134,14 @@ fresh_supply_project/
 ├── Fresh_Supply_Group_Assignment_Presentation.pptx
 ├── data/
 │   ├── suppliers.csv
+│   ├── phase3_validation_history.csv
 │   └── data_dictionary.csv
 ├── scripts/
 │   └── build_deliverables.py
 ├── src/
 │   ├── __init__.py
+│   ├── predictive_risk.py
+│   ├── live_intelligence.py
 │   ├── data_generator.py
 │   ├── scoring.py
 │   ├── esg_engine.py
@@ -147,7 +150,8 @@ fresh_supply_project/
 │   └── decision_engine.py
 └── tests/
     ├── test_scoring.py
-    └── test_esg_and_disruption.py
+    ├── test_esg_and_disruption.py
+    └── test_predictive_and_live_intelligence.py
 ```
 
 ## Additional decision-support capabilities
@@ -155,8 +159,10 @@ fresh_supply_project/
 The application now also includes:
 
 - **Smart sourcing studio** — buyer-defined eligibility gates for category/product, maximum risk exposure, minimum quality/delivery and optional positive compliance indicators. Eligible suppliers are ranked using the active six-dimension scorecard. A JSON decision pack captures the criteria, shortlist evidence and required human checks. It is not an award approval.
-- **Perishability planner** — user-entered demand, remaining shelf life, transit time and target cover are combined with synthetic supplier average-delay indicators. The app calculates expected arrival, remaining shelf life, freshness buffer and illustrative cover gap.
-- **Risk watchlist** — a configurable rule-based review queue based on risk score, on-time indicator, average delay and synthetic compliance flags. This is not machine-learning prediction and does not use live external risk feeds.
+- **Perishability planner** — buyer-entered demand, remaining shelf life, transit time and target cover are combined with synthetic average-delay indicators and a buyer-controlled cold-chain penalty. The app calculates expected arrival, cold-chain allowance, remaining shelf life, freshness buffer and illustrative cover gap.
+- **Risk watchlist** — a configurable rule-based review queue based on risk score, on-time indicator, average delay and synthetic compliance flags. It remains separate from the predictive model.
+- **Predictive Risk Lab** — trains a standardised logistic-regression model to estimate a synthetic supplier's probability of deterioration over the next three periods. It uses a supplier-level train/holdout split and reports ROC-AUC, accuracy, precision and recall. Its independent synthetic panel contains 120 fictional suppliers with 15 periods of financial, service, delay, rejection and risk history. It is a model demonstration, not validated supplier-risk intelligence.
+- **Integrated disruption monitor** — retrieves recent news from the GDELT DOC API and a three-day weather forecast from Open-Meteo. Headline matching requires a supplier country or region to appear in the headline; weather uses a representative capital/major-city point for each country because exact supplier sites are not available. Potentially matched signals are placed in a session-only review queue with Open/Acknowledged status.
 - **Document intelligence** — locally extracts text from searchable PDFs, DOCX, TXT, Markdown and CSV. AI analysis is only sent after an explicit user confirmation. Scanned image-only PDFs are not OCR processed.
 - **AI action explanations** — Gemini or optional OpenAI can explain a shortlist, draft mitigation actions and review supplier documents using supplied evidence.
 
@@ -164,7 +170,11 @@ The application now also includes:
 
 No historical demand, sales, inventory, actual shelf-life, temperature log or supplier lead-time series is included. The perishability planner is therefore a transparent what-if calculator using assumptions entered by the user, not a statistical demand forecast or spoilage prediction.
 
-The watchlist is rule-based. Calling it predictive AI would be misleading until time-stamped historical data and a validated forecasting/risk model exist. The disruption monitor queries recent news headlines from the GDELT DOC API, caches results for 15 minutes and uses headline keywords only to label attention. News coverage is not proof of an active disruption and is not automatically linked to suppliers or routes. Users must verify the article, affected location and supplier impact. Attribute the news source to the [GDELT Project](https://www.gdeltproject.org/).
+The Phase 3 panel is stored in a **separate file**, `data/phase3_validation_history.csv` (1,800 rows, 120 VAL-prefixed suppliers and 15 periods each). It is generated with a separate seed and is never merged with the main `data/suppliers.csv` supplier directory. The app reads the committed file for the demo and can generate a reproducible fallback if it is absent.
+
+The rule-based watchlist remains a transparent triage queue; the separate Predictive Risk Lab demonstrates a machine-learning workflow using its own synthetic longitudinal validation panel. The panel has 120 fictional suppliers, 15 periods per supplier and a future three-period deterioration label. A supplier-level group split keeps suppliers entirely within training or holdout. The holdout metrics are specific to this synthetic generator and are not evidence of expected performance on real suppliers. Operational use requires real, time-stamped supplier financial, quality and delivery records, a time-based validation design, calibrated thresholds and monitoring for model drift.
+
+The disruption monitor retrieves recent news headlines from the GDELT DOC API and country-level forecasts from Open-Meteo. Headline matching is based on country or region names explicitly appearing in the headline; publisher-country metadata is not used as event location. Weather points represent capital/major-city forecast grids, not exact supplier farms, warehouses or routes. Attention thresholds are prototype review rules, not official weather warnings or proof of supplier impact. News coverage is not proof of an active disruption. Users must verify the article, event date, affected location and supplier impact. Attribute news to the [GDELT Project](https://www.gdeltproject.org/) and forecast data to [Open-Meteo](https://open-meteo.com/).
 
 The smart sourcing studio ranks suppliers using the current composite score and applies explicit eligibility gates. It does not optimise a real multi-objective cost function, confirm supplier capacity or place orders.
 

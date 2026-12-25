@@ -23,11 +23,29 @@ from src.decision_engine import assess_perishability, build_award_pack, build_ri
 from src.document_intelligence import build_document_context, extract_document_text
 from src.esg_engine import rank_sustainable_suppliers
 from src.disruption_monitor import fetch_disruption_articles
+from src.predictive_risk import build_predictive_risk_demo, load_phase3_validation_history
+from src.live_intelligence import (
+    build_alert_register,
+    enrich_weather_with_suppliers,
+    fetch_weather_signals,
+    match_disruptions_to_suppliers,
+)
 
 
 @st.cache_data(ttl=900, show_spinner=False)
 def cached_disruption_articles(topic: str, time_window: str) -> pd.DataFrame:
     return fetch_disruption_articles(topic, time_window)
+
+
+@st.cache_data(ttl=900, show_spinner=False)
+def cached_weather_signals(countries: tuple[str, ...]) -> pd.DataFrame:
+    forecast = fetch_weather_signals(list(countries))
+    return enrich_weather_with_suppliers(forecast, load_data())
+
+
+@st.cache_data(show_spinner=False)
+def cached_predictive_risk_demo() -> dict[str, Any]:
+    return build_predictive_risk_demo(history=load_phase3_validation_history())
 
 st.set_page_config(
     page_title="Fresh Supply | Procurement Intelligence",
@@ -355,7 +373,7 @@ workspace_routes = {
     "02  AI Procurement Advisor": ["AI Procurement Advisor", "Document intelligence"],
     "03  Supplier Evaluation": ["Supplier directory", "Supplier 360°", "Smart scorecard", "Supplier comparison"],
     "04  Smart Sourcing": ["Smart sourcing studio", "Perishability planner"],
-    "05  Risk Intelligence": ["Risk watchlist", "Risk intelligence", "Scenario simulator", "Disruption monitor"],
+    "05  Risk Intelligence": ["Risk watchlist", "Predictive risk lab", "Risk intelligence", "Scenario simulator", "Disruption monitor"],
     "06  Sustainable Sourcing": ["Sustainable sourcing"],
     "07  Data & Reports": ["Data quality & imports", "Reports centre"],
 }
@@ -376,7 +394,7 @@ st.sidebar.caption(f"{raw['region'].nunique()} regions · {raw['category'].nuniq
 st.sidebar.caption(f"Scoring profile: {st.session_state.scenario}")
 st.sidebar.divider()
 st.sidebar.caption("Academic prototype · Synthetic data")
-st.sidebar.caption("No live supplier, ESG or geopolitical feeds are connected.")
+st.sidebar.caption("Synthetic supplier master data · Live external news and weather signals")
 
 # Global header and persistent filter context
 st.markdown('<div class="eyebrow">PROCUREMENT DECISION SUPPORT / FRESH PRODUCE</div>', unsafe_allow_html=True)
@@ -749,7 +767,15 @@ elif page == "Perishability planner":
         shelf = st.number_input("Remaining shelf life at dispatch (days)", min_value=1.0, value=10.0, step=0.5)
         transit = st.number_input("Planned transit time (days)", min_value=0.0, value=2.0, step=0.5)
         cover = st.number_input("Required sales cover after receipt (days)", min_value=1.0, value=5.0, step=0.5)
-    results = assess_perishability(scored, category, product, demand, shelf, transit, cover)
+        cold_chain_penalty = st.number_input(
+            "Maximum cold-chain quality-loss allowance (days)",
+            min_value=0.0, max_value=5.0, value=1.5, step=0.25,
+            help="Buyer-controlled sensitivity allowance. A weak synthetic cold-chain indicator receives a larger deduction.",
+        )
+    results = assess_perishability(
+        scored, category, product, demand, shelf, transit, cover,
+        cold_chain_penalty_max_days=cold_chain_penalty,
+    )
     st.markdown("")
     if results.empty:
         st.warning("No suppliers found for this product.")
@@ -762,7 +788,7 @@ elif page == "Perishability planner":
         k2.metric("Viable freshness buffer", viable)
         k3.metric("Tight buffer", tight)
         k4.metric("Insufficient buffer", infeasible)
-        st.caption("Expected arrival days = buyer transit assumption + supplier's synthetic average delay. This is a deterministic sensitivity check, not a demand forecast or spoilage prediction.")
+        st.caption("Expected arrival = buyer transit assumption + synthetic supplier delay. The remaining-life estimate also applies the buyer's cold-chain allowance in proportion to the synthetic cold-chain indicator. This is a sensitivity scenario, not a measured shelf-life or spoilage prediction.")
         card_note(
             "How to act on the freshness result",
             "Prioritise suppliers marked Viable for an RFQ. Treat Tight suppliers as alternatives that need an earlier dispatch or a revised stock-cover plan. Do not rely on an Infeasible result without changing the transit, shelf-life or cover assumptions. Confirm actual shelf life and temperature records with the supplier.",
@@ -782,6 +808,7 @@ elif page == "Perishability planner":
         view_cols = [
             "supplier_id", "supplier_name", "country", "composite_score", "risk_level",
             "on_time_delivery_pct", "avg_delay_days", "expected_arrival_days",
+            "cold_chain_score", "cold_chain_penalty_days",
             "remaining_shelf_life_at_receipt_days", "freshness_buffer_days",
             "estimated_cover_units", "cover_gap_units", "freshness_status",
             "planning_priority_score",
@@ -850,9 +877,9 @@ elif page == "Risk watchlist":
 
 elif page == "Disruption monitor":
     hero(
-        "External news signals",
-        "See supply-chain disruption headlines.",
-        "Review recent news about logistics, trade restrictions, extreme weather and agricultural supply. Use headlines as prompts for verification, not as confirmed supplier incidents.",
+        "External news and weather signals",
+        "Connect disruption signals to supplier exposure.",
+        "Monitor logistics, trade, climate and agricultural headlines, check short-range weather forecasts for supplier countries, and maintain an in-app review queue.",
     )
     controls_a, controls_b = st.columns(2)
     topic = controls_a.selectbox(
@@ -862,68 +889,169 @@ elif page == "Disruption monitor":
     )
     time_window = controls_b.selectbox(
         "How recent?",
-        ["24h", "3d", "7d", "14d"],
-        index=2,
-        key="disruption_time_window",
+        ["24h", "3d", "7d", "14d"], index=2, key="disruption_time_window",
         format_func=lambda value: {"24h": "Last 24 hours", "3d": "Last 3 days", "7d": "Last 7 days", "14d": "Last 14 days"}[value],
     )
+    country_options = sorted(raw["country"].dropna().astype(str).unique().tolist())
+    default_weather_countries = (
+        raw.groupby("country")["risk_score"].mean().sort_values(ascending=False).head(8).index.tolist()
+    )
+    weather_countries = st.multiselect(
+        "Weather forecast for supplier countries",
+        country_options,
+        default=default_weather_countries,
+        key="weather_countries",
+        help="The dataset records supplier countries, not farm or port coordinates. Forecasts use representative capital/major-city grid points.",
+    )
     refresh_col, source_col = st.columns([1, 3])
-    if refresh_col.button("Refresh news signals", type="primary", use_container_width=True):
+    if refresh_col.button("Refresh news and weather", type="primary", use_container_width=True):
         cached_disruption_articles.clear()
+        cached_weather_signals.clear()
         st.rerun()
-    source_col.caption("External source: GDELT Project · Results are cached for 15 minutes to keep the app responsive.")
+    source_col.caption(
+        "News: GDELT Project · Weather: Open-Meteo · Cached for 15 minutes. "
+        "Forecasts are country-level proxies, not exact supplier-site or route observations."
+    )
+
+    articles = pd.DataFrame()
+    matched_articles = pd.DataFrame()
+    weather = pd.DataFrame()
     try:
-        with st.spinner("Checking recent news coverage…"):
+        with st.spinner("Checking current news signals…"):
             articles = cached_disruption_articles(topic, time_window)
-        if articles.empty:
-            st.info("No matching articles were returned for this topic and time window. Try a wider time range or All signals.")
-        else:
-            high_count = int(articles["attention"].eq("High attention").sum())
-            watch_count = int(articles["attention"].eq("Watch").sum())
-            k1, k2, k3 = st.columns(3)
-            k1.metric("Headlines found", len(articles))
-            k2.metric("High-attention headlines", high_count)
-            k3.metric("Watch headlines", watch_count)
-            st.caption(
-                "Attention labels are assigned using headline keywords only. "
-                "They do not measure the real-world severity, confirm an event, or identify the affected supplier."
-            )
-            view = articles.rename(columns={
-                "attention": "Attention",
-                "topic": "Signal type",
-                "title": "Headline",
-                "domain": "News source",
-                "seendate": "Seen by GDELT (UTC)",
-                "sourcecountry": "Publisher country",
-                "url": "Article",
-            })
-            st.dataframe(
-                view[["Attention", "Signal type", "Headline", "News source", "Seen by GDELT (UTC)", "Publisher country", "Article"]],
-                use_container_width=True,
-                hide_index=True,
-                height=520,
-                column_config={
-                    "Article": st.column_config.LinkColumn("Article", display_text="Open article"),
-                },
-            )
-            st.download_button(
-                "Download news signals",
-                data=articles.to_csv(index=False).encode("utf-8"),
-                file_name="fresh_supply_disruption_news.csv",
-                mime="text/csv",
-            )
-            card_note(
-                "What to do next",
-                "Open the relevant article, check whether the event is current and affects a sourcing country or route, "
-                "then contact suppliers for their actual exposure and mitigation plan. Use the Risk Watchlist to review "
-                "the separate synthetic supplier-risk indicators.",
-                "blue",
-            )
-    except Exception:
-        st.warning("The external news service could not be reached just now. Try refreshing later. Your supplier risk dashboard and watchlist still work.")
+        matched_articles = match_disruptions_to_suppliers(articles, raw)
+    except Exception as exc:
+        st.warning(f"News service unavailable: {exc}")
+    if weather_countries:
+        try:
+            with st.spinner("Loading short-range weather forecasts…"):
+                weather = cached_weather_signals(tuple(weather_countries))
+        except Exception as exc:
+            st.warning(f"Weather service unavailable: {exc}")
+
+    if not articles.empty:
+        potentially_relevant = int(matched_articles["matched_supplier_count"].gt(0).sum())
+        k1, k2, k3, k4 = st.columns(4)
+        k1.metric("Headlines found", len(articles))
+        k2.metric("Potential supplier matches", potentially_relevant)
+        k3.metric("High-attention headlines", int(articles["attention"].eq("High attention").sum()))
+        k4.metric("Watch headlines", int(articles["attention"].eq("Watch").sum()))
+        st.caption(
+            "Supplier matching uses country or region names explicitly found in the headline, with optional produce-category filtering. "
+            "Publisher-country metadata is not treated as event location."
+        )
+        article_view = matched_articles.rename(columns={
+            "attention": "Attention", "topic": "Signal type", "title": "Headline",
+            "domain": "Publisher", "seendate": "Seen by GDELT (UTC)",
+            "matched_supplier_count": "Potential suppliers",
+            "matched_supplier_names": "Matched supplier names",
+            "matched_countries": "Country named", "matched_regions": "Region named",
+            "match_basis": "Match basis", "url": "Article",
+        })
+        st.dataframe(
+            article_view[[
+                "Attention", "Signal type", "Headline", "Publisher", "Seen by GDELT (UTC)",
+                "Country named", "Region named", "Potential suppliers", "Matched supplier names",
+                "Match basis", "Article",
+            ]],
+            use_container_width=True, hide_index=True, height=420,
+            column_config={"Article": st.column_config.LinkColumn("Article", display_text="Open article")},
+        )
+    else:
+        st.info("No news headlines were returned for this topic and period, or the news feed is currently unavailable.")
+
+    section_header("Supplier-country weather outlook", "Three-day forecast indicators for selected countries.")
+    if not weather.empty:
+        weather_view = weather.rename(columns={
+            "country": "Supplier country",
+            "representative_location": "Forecast point",
+            "forecast_date": "Peak forecast date",
+            "attention": "Attention",
+            "precipitation_mm": "Max daily precipitation (mm)",
+            "precipitation_probability_pct": "Precipitation probability (%)",
+            "wind_speed_max_kmh": "Max wind (km/h)",
+            "current_temperature_c": "Current temperature (°C)",
+            "supplier_count": "Suppliers in country",
+            "supplier_names": "Supplier examples",
+        })
+        st.dataframe(
+            weather_view[[
+                "Attention", "Supplier country", "Forecast point", "Peak forecast date",
+                "Max daily precipitation (mm)", "Precipitation probability (%)",
+                "Max wind (km/h)", "Current temperature (°C)", "Suppliers in country",
+            ]],
+            use_container_width=True, hide_index=True,
+        )
+        st.caption("Forecast thresholds classify weather exposure for review. They are not official meteorological warnings or evidence of supplier damage.")
+    elif weather_countries:
+        st.info("No forecast records were returned. Try refreshing or selecting fewer countries.")
+
+    section_header("In-app disruption review queue", "Supplier-linked signals that need a human check.")
+    alerts = build_alert_register(matched_articles, weather)
+    if "alert_statuses" not in st.session_state:
+        st.session_state.alert_statuses = {}
+    if alerts.empty:
+        st.info("No current supplier-linked news or weather signals met the review rules.")
+    else:
+        alerts["Status"] = alerts["alert_id"].map(st.session_state.alert_statuses).fillna("Open")
+        open_count = int(alerts["Status"].eq("Open").sum())
+        acknowledged_count = int(alerts["Status"].eq("Acknowledged").sum())
+        aa, bb, cc = st.columns(3)
+        aa.metric("Open review signals", open_count)
+        bb.metric("Acknowledged", acknowledged_count)
+        cc.metric("Potential supplier records", int(alerts["potential_supplier_count"].sum()))
+        only_open = st.checkbox("Show open signals only", value=False, key="alerts_open_only")
+        queue = alerts[alerts["Status"].eq("Open")] if only_open else alerts
+        display_alerts = queue.rename(columns={
+            "alert_type": "Signal type", "attention": "Attention",
+            "signal": "Signal", "country_or_region": "Country / region",
+            "potential_supplier_count": "Potential suppliers",
+            "potential_supplier_names": "Potential supplier names",
+            "evidence_basis": "Matching evidence", "observed_at": "Forecast / observed date",
+            "source": "Source", "url": "Source link",
+        })
+        st.dataframe(
+            display_alerts[[
+                "Signal type", "Attention", "Signal", "Country / region",
+                "Potential suppliers", "Potential supplier names",
+                "Matching evidence", "Forecast / observed date", "Source", "Source link", "Status",
+            ]],
+            use_container_width=True, hide_index=True, height=390,
+            column_config={"Source link": st.column_config.LinkColumn("Source link", display_text="Open source")},
+        )
+        alert_options = {
+            row["alert_id"]: f"{row['attention']} · {row['alert_type']} · {row['country_or_region']} · {row['signal'][:75]}"
+            for _, row in alerts.iterrows()
+        }
+        selected_alert_id = st.selectbox(
+            "Update review status",
+            list(alert_options),
+            format_func=lambda value: alert_options[value],
+            key="selected_disruption_alert",
+        )
+        action_a, action_b = st.columns(2)
+        if action_a.button("Acknowledge selected signal", use_container_width=True):
+            st.session_state.alert_statuses[selected_alert_id] = "Acknowledged"
+            st.rerun()
+        if action_b.button("Reopen selected signal", use_container_width=True):
+            st.session_state.alert_statuses[selected_alert_id] = "Open"
+            st.rerun()
+        st.caption("Alert status is stored in the current Streamlit session only. It is not a persistent ticketing or notification system.")
+        st.download_button(
+            "Download disruption review queue",
+            data=alerts.to_csv(index=False).encode("utf-8"),
+            file_name="fresh_supply_supplier_linked_disruption_alerts.csv",
+            mime="text/csv",
+        )
+
+    card_note(
+        "What the matching means",
+        "A news match means the headline names a supplier country or region. A weather match means the country's representative forecast point shows conditions above the prototype's review thresholds. Neither proves that a supplier, farm, port or shipment is affected. Open the source and request confirmation from the supplier.",
+        "blue",
+    )
     st.caption(
-        "News coverage is supplied by the GDELT Project (https://www.gdeltproject.org/). "
-        "Headlines may be duplicated, delayed, incomplete or unrelated to a specific supplier. Verify with the publisher and supplier."
+        "Sources: [GDELT Project](https://www.gdeltproject.org/) and [Open-Meteo](https://open-meteo.com/). "
+        "Forecast data use representative country points because exact supplier coordinates are not part of the synthetic dataset."
     )
 
 elif page == "Document intelligence":
@@ -1126,6 +1254,128 @@ elif page == "Scenario simulator":
         st.metric("Scenario risk band", level)
     st.divider()
     st.caption("Scenario outputs are illustrative. Validate commercial terms, inventory cover, logistics capacity and live supplier conditions separately.")
+
+elif page == "Predictive risk lab":
+    hero(
+        "Predictive risk demonstration",
+        "Spot supplier deterioration before it becomes a service failure.",
+        "A separate longitudinal demonstration panel trains a 90-day risk model using historical financial, delivery, delay, rejection and risk trends.",
+    )
+    with st.spinner("Building the separate synthetic validation panel and training the demonstration model…"):
+        demo = cached_predictive_risk_demo()
+    metrics = demo["holdout_metrics"]
+    st.warning(
+        "Synthetic Phase 3 validation data only. This 120-supplier panel and its 15-period history are separate from the main 120-supplier procurement directory. "
+        "The model metrics demonstrate the workflow; they do not establish real-world predictive accuracy."
+    )
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("Holdout ROC-AUC", f"{metrics['roc_auc']:.3f}")
+    k2.metric("Holdout precision", f"{metrics['precision']:.1%}")
+    k3.metric("Holdout recall", f"{metrics['recall']:.1%}")
+    k4.metric("Holdout accuracy", f"{metrics['accuracy']:.1%}")
+    st.caption(
+        f"{metrics['train_suppliers']} suppliers in training · {metrics['test_suppliers']} unseen suppliers in holdout · "
+        f"{metrics['train_observations']:,} training observations · {metrics['test_observations']:,} holdout observations. "
+        "All observations for a supplier are kept in one split to avoid supplier-level leakage."
+    )
+    st.markdown("**Prediction target**")
+    st.write(demo["target_definition"])
+    st.caption("Model: " + demo["model_name"] + f" · Forecast horizon: {demo['horizon_months']} periods (approximately 90 days in this monthly demo).")
+
+    predictions = demo["latest_predictions"].copy()
+    high = predictions[predictions["risk_band"].eq("High")]
+    medium = predictions[predictions["risk_band"].eq("Medium")]
+    low = predictions[predictions["risk_band"].eq("Low")]
+    a, b, c = st.columns(3)
+    a.metric("High probability", len(high))
+    b.metric("Medium probability", len(medium))
+    c.metric("Low probability", len(low))
+    card_note(
+        "How to interpret this screen",
+        "The probability estimates are generated from an independently created synthetic history. They show how a model can combine current levels and two-period trends to prioritise financial and delivery reviews. Replace this panel with consented, time-stamped supplier records before using it operationally.",
+        "blue",
+    )
+
+    section_header("Latest supplier risk outlook", "Highest modelled probability of a deterioration event within the next three periods.")
+    display_columns = [
+        "supplier_id", "supplier_name", "country", "product", "financial_stability",
+        "on_time_delivery_pct", "avg_delay_days", "risk_score",
+        "deterioration_probability_pct", "risk_band",
+    ]
+    view = predictions[display_columns].copy()
+    view = view.rename(columns={
+        "supplier_id": "Validation ID",
+        "supplier_name": "Demo supplier",
+        "financial_stability": "Financial stability",
+        "on_time_delivery_pct": "On-time (%)",
+        "avg_delay_days": "Avg delay (days)",
+        "risk_score": "Current risk",
+        "deterioration_probability_pct": "90-day deterioration probability",
+        "risk_band": "Probability band",
+    })
+    st.dataframe(
+        view,
+        use_container_width=True,
+        hide_index=True,
+        height=450,
+        column_config={
+            "90-day deterioration probability": st.column_config.ProgressColumn(
+                "90-day deterioration probability", min_value=0, max_value=100, format="%.1f%%"
+            ),
+            "Financial stability": st.column_config.NumberColumn(format="%.1f"),
+            "On-time (%)": st.column_config.NumberColumn(format="%.1f"),
+            "Current risk": st.column_config.NumberColumn(format="%.1f"),
+        },
+    )
+    st.download_button(
+        "Download synthetic risk outlook",
+        data=predictions.to_csv(index=False).encode("utf-8"),
+        file_name="fresh_supply_phase3_synthetic_risk_outlook.csv",
+        mime="text/csv",
+    )
+    st.download_button(
+        "Download separate Phase 3 validation history",
+        data=demo["history"].to_csv(index=False).encode("utf-8"),
+        file_name="fresh_supply_phase3_validation_history.csv",
+        mime="text/csv",
+    )
+
+    section_header("Supplier trend explorer", "Review the history behind one demonstration prediction.")
+    selected_demo_supplier = st.selectbox(
+        "Select validation supplier",
+        predictions["supplier_name"].tolist(),
+        index=0,
+        key="risk_lab_supplier",
+    )
+    selected_row = predictions.loc[predictions["supplier_name"].eq(selected_demo_supplier)].iloc[0]
+    supplier_history = demo["history"].loc[
+        demo["history"]["supplier_id"].eq(selected_row["supplier_id"])
+    ].sort_values("period_index")
+    trend = supplier_history.melt(
+        id_vars=["period_label"],
+        value_vars=["financial_stability", "delivery_score", "on_time_delivery_pct", "risk_score"],
+        var_name="Indicator",
+        value_name="Score",
+    )
+    fig = px.line(
+        trend, x="period_label", y="Score", color="Indicator", markers=True,
+        labels={"period_label": "Historical period", "Score": "Indicator / 100"},
+    )
+    fig.update_layout(**PLOT_LAYOUT, height=360, yaxis=dict(range=[0, 100]), xaxis_title=None)
+    st.plotly_chart(fig, use_container_width=True)
+    st.metric(
+        "Selected supplier's estimated 90-day deterioration probability",
+        f"{float(selected_row['deterioration_probability_90d']):.1%}",
+        help="Synthetic model output, not a real supplier risk estimate.",
+    )
+
+    section_header("Model drivers", "Standardised logistic-regression coefficients. Direction and magnitude are model-specific, not causal effects.")
+    influence = demo["feature_influence"].copy()
+    influence["direction"] = influence["standardised_coefficient"].apply(
+        lambda value: "Raises estimated risk" if value > 0 else "Lowers estimated risk"
+    )
+    st.dataframe(influence, use_container_width=True, hide_index=True)
+    st.caption("Holdout scores are measured on synthetic suppliers excluded from training. A real validation exercise must use a time-based holdout, actual outcomes and operationally relevant costs of false negatives/false positives.")
 
 elif page == "Risk intelligence":
     hero("Risk intelligence", "See where supply-chain exposure sits.", "Review the modelled risk levels across suppliers and regions, then identify which exposure factors deserve attention.")
