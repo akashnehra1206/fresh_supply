@@ -12,7 +12,11 @@ from src.live_intelligence import (
     fetch_weather_signals,
     match_disruptions_to_suppliers,
 )
-from src.predictive_risk import build_predictive_risk_demo, generate_phase3_validation_history
+from src.predictive_risk import (
+    build_predictive_risk_demo,
+    generate_phase3_validation_history,
+    load_phase3_validation_history,
+)
 
 
 def test_phase3_history_is_a_separate_longitudinal_supplier_universe():
@@ -25,6 +29,19 @@ def test_phase3_history_is_a_separate_longitudinal_supplier_universe():
     assert validation_ids.isdisjoint(core_ids)
     assert history.groupby("supplier_id")["period_index"].nunique().eq(15).all()
     assert history["deterioration_90d"].isin([0, 1]).all()
+
+
+def test_phase3_history_can_be_loaded_from_a_separate_csv(tmp_path):
+    history = generate_phase3_validation_history()
+    path = tmp_path / "phase3_validation_history.csv"
+    history.to_csv(path, index=False)
+
+    loaded = load_phase3_validation_history(path)
+
+    assert len(loaded) == 1800
+    assert loaded["supplier_id"].nunique() == 120
+    assert loaded["supplier_id"].str.startswith("VAL-").all()
+    assert loaded.groupby("supplier_id")["period_index"].nunique().eq(15).all()
 
 
 def test_predictive_model_uses_supplier_level_holdout_and_returns_probabilities():
