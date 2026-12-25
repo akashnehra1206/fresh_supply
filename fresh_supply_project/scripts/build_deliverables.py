@@ -19,9 +19,11 @@ from pptx.util import Inches as PptInches, Pt as PptPt
 
 from src.data_generator import CATEGORIES, PRODUCTS, REGIONS, generate_suppliers
 from src.scoring import DEFAULT_WEIGHTS, DIMENSION_LABELS, calculate_scores
+from src.predictive_risk import generate_phase3_validation_history
 
 DOCX_PATH = ROOT / "Fresh_Supply_Project_Documentation.docx"
 PPTX_PATH = ROOT / "Fresh_Supply_Group_Assignment_Presentation.pptx"
+PHASE3_HISTORY_PATH = ROOT / "data" / "phase3_validation_history.csv"
 
 GREEN = "176B4B"
 DARK = "142A23"
@@ -36,6 +38,14 @@ GOLD = "D99A32"
 def supplier_data():
     frame = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
     return frame
+
+
+def build_phase3_validation_csv():
+    """Write the independent longitudinal validation universe for the risk demo."""
+    history = generate_phase3_validation_history()
+    PHASE3_HISTORY_PATH.parent.mkdir(parents=True, exist_ok=True)
+    history.to_csv(PHASE3_HISTORY_PATH, index=False)
+    return history
 
 
 def coverage_summary(frame):
@@ -168,6 +178,14 @@ def build_docx(frame):
     ]:
         doc.add_paragraph(item, style="List Bullet")
 
+    doc.add_heading("2.3 Separate Phase 3 validation dataset", level=2)
+    doc.add_paragraph(
+        "A second CSV is maintained at data/phase3_validation_history.csv for demonstration of historical trend modelling. "
+        "It contains a separate 120-supplier validation universe with 15 monthly-style periods per supplier (1,800 rows), "
+        "using VAL-prefixed IDs and a separate random seed. It is never merged into data/suppliers.csv or the main supplier directory. "
+        "The predictive risk screen trains on this longitudinal panel and evaluates on suppliers held out from training."
+    )
+
     doc.add_heading("3. Supplier evaluation model", level=1)
     doc.add_paragraph(
         "The core supplier scorecard uses six 0-100 performance dimensions. The buyer can choose a preset or configure the weights, "
@@ -295,7 +313,7 @@ def build_docx(frame):
         "Indicative prices are not current quotes or landed costs. Capacity, lead time and service figures must be confirmed with suppliers.",
         "ESG indicators are illustrative. Certificates and labour or food-safety flags must be independently verified.",
         "The rule-based watchlist and scenario outputs are not predictive models. The separate predictive model uses synthetic historical data and is not validated for live supplier decisions.",
-        "The Phase 3 validation panel is a separate fictional 120-supplier, 15-period dataset; it is not joined to the main 120-supplier directory.",
+        "The Phase 3 validation panel is stored separately in data/phase3_validation_history.csv (1,800 rows, 120 VAL-prefixed suppliers and 15 periods each) and is not joined to the main 120-supplier directory.",
         "The model is evaluated with a supplier-level holdout, but real-world validation still requires time-stamped supplier financial, quality and delivery outcomes.",
         "News headlines are external coverage signals and may be incomplete, duplicated or unrelated to the buyer's supplier base. Country/region matches require explicit headline text.",
         "Weather forecasts use representative capital/major-city points, not exact supplier farms, warehouses or routes. They are review signals, not official warnings.",
@@ -575,9 +593,10 @@ if __name__ == "__main__":
     data_dir = ROOT / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
     data.to_csv(data_dir / "suppliers.csv", index=False)
+    phase3_history = build_phase3_validation_csv()
     build_docx(data)
     build_pptx(data)
     print(
-        f"Created suppliers.csv, {DOCX_PATH.name} and {PPTX_PATH.name} "
-        f"using {len(data)} balanced synthetic suppliers."
+        f"Created suppliers.csv, phase3_validation_history.csv, {DOCX_PATH.name} and {PPTX_PATH.name} "
+        f"using {len(data)} balanced synthetic suppliers and {len(phase3_history)} separate Phase 3 history rows."
     )
