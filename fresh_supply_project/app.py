@@ -301,35 +301,33 @@ st.sidebar.markdown(
     '<div style="padding:8px 4px 14px"><div style="font-size:1.35rem;font-weight:800;font-family:Manrope,sans-serif;letter-spacing:-.04em">🌿 FRESH SUPPLY</div><div style="font-size:.68rem;letter-spacing:.15em;color:#b6d0c0">PROCUREMENT INTELLIGENCE</div></div>',
     unsafe_allow_html=True,
 )
-st.sidebar.markdown("**WORKSPACE**")
-page = st.sidebar.radio(
+st.sidebar.markdown("**WORKSPACES**")
+workspace_routes = {
+    "Executive Dashboard": ["Executive cockpit"],
+    "AI Procurement Advisor": ["AI Procurement Advisor", "Document intelligence"],
+    "Supplier Evaluation": ["Supplier directory", "Supplier 360°", "Smart scorecard", "Supplier comparison"],
+    "Smart Sourcing": ["Smart sourcing studio", "Perishability planner"],
+    "Risk Intelligence": ["Risk watchlist", "Risk intelligence", "Scenario simulator"],
+    "Sustainable Sourcing": ["Sustainable sourcing"],
+    "Data & Reports": ["Data quality & imports", "Reports centre"],
+}
+workspace = st.sidebar.radio(
     "Navigate",
-    [
-        "Executive cockpit",
-        "AI Procurement Advisor",
-        "Smart sourcing studio",
-        "Perishability planner",
-        "Risk watchlist",
-        "Document intelligence",
-        "Supplier 360°",
-        "Supplier directory",
-        "Smart scorecard",
-        "Supplier comparison",
-        "Scenario simulator",
-        "Risk intelligence",
-        "Sustainable sourcing",
-        "Data quality & imports",
-        "Reports centre",
-    ],
+    list(workspace_routes),
     label_visibility="collapsed",
 )
+views = workspace_routes[workspace]
+if len(views) == 1:
+    page = views[0]
+else:
+    page = st.sidebar.selectbox("View", views, label_visibility="visible")
 st.sidebar.divider()
 st.sidebar.markdown("**CURRENT MODEL**")
 st.sidebar.metric("Supplier universe", f"{len(raw):,}")
 st.sidebar.caption(f"{raw['region'].nunique()} regions · {raw['category'].nunique()} categories")
 st.sidebar.caption(f"Scoring profile: {st.session_state.scenario}")
 st.sidebar.divider()
-st.sidebar.caption("Academic prototype · Synthetic data · v2.0")
+st.sidebar.caption("Academic prototype · Synthetic data · 7 workspaces")
 st.sidebar.caption("No live supplier, ESG or geopolitical feeds are connected.")
 
 # Global header and persistent filter context
@@ -1044,6 +1042,6 @@ elif page == "Reports centre":
 
 st.divider()
 st.markdown(
-    '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#7b8981;font-size:.76rem"><span>FRESH SUPPLY · PROCUREMENT INTELLIGENCE PLATFORM · V2.0</span><span>Academic prototype · Synthetic supplier universe · Not live market intelligence</span></div>',
+    '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#7b8981;font-size:.76rem"><span>FRESH SUPPLY · PROCUREMENT INTELLIGENCE PROTOTYPE</span><span>Academic prototype · Synthetic supplier universe · Not live market intelligence</span></div>',
     unsafe_allow_html=True,
 )
