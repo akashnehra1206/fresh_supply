@@ -7,6 +7,10 @@ on:
       - feat/predictive-risk-live-disruptions
   workflow_dispatch:
 
+concurrency:
+  group: fresh-supply-deliverables-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -35,7 +39,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin "$GITHUB_REF_NAME"
+          git pull --rebase origin "$GITHUB_REF_NAME"
           git add fresh_supply_project/data/suppliers.csv
+          git add fresh_supply_project/data/phase3_validation_history.csv
           git add fresh_supply_project/Fresh_Supply_Project_Documentation.docx
           git add fresh_supply_project/Fresh_Supply_Group_Assignment_Presentation.pptx
           if git diff --cached --quiet; then
