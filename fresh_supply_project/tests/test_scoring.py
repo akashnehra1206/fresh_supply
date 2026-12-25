@@ -258,3 +258,47 @@ def test_commercial_gates_can_exclude_all_infeasible_suppliers():
     )
     assert shortlist.empty
     assert summary["eligible_count"] == 0
+
+
+
+def test_ai_context_includes_commercial_and_operating_supplier_evidence():
+    import json
+    from src.ai_advisor import build_supplier_context
+
+    df = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
+    context = json.loads(
+        build_supplier_context(df, DEFAULT_WEIGHTS, "Balanced", "Compare tomato suppliers for a retail buyer.")
+    )
+    fields = {
+        "estimated_unit_price_usd_per_kg",
+        "minimum_order_tonnes",
+        "monthly_capacity_tonnes",
+        "lead_time_days",
+        "cold_chain_score",
+        "traceability_score",
+    }
+    assert context["supplier_evidence"]
+    assert fields.issubset(context["supplier_evidence"][0].keys())
+
+
+def test_ai_supplier_search_can_apply_commercial_eligibility_gates():
+    from src.ai_advisor import execute_advisor_tool
+
+    df = calculate_scores(generate_suppliers(600, 42), DEFAULT_WEIGHTS)
+    candidate = df[df["category"] == "Vegetables"].iloc[0]
+    result = execute_advisor_tool(
+        "search_suppliers",
+        {
+            "category": "Vegetables",
+            "product": str(candidate["product"]),
+            "required_monthly_volume_tonnes": float(candidate["monthly_capacity_tonnes"]),
+            "maximum_unit_price_usd_per_kg": float(candidate["estimated_unit_price_usd_per_kg"]),
+            "minimum_cold_chain_score": float(candidate["cold_chain_score"]),
+            "top_n": 10,
+        },
+        df,
+    )
+    assert "error" not in result
+    assert any(row["supplier_id"] == candidate["supplier_id"] for row in result["suppliers"])
+    assert result["criteria"]["required_monthly_volume_tonnes"] == float(candidate["monthly_capacity_tonnes"])
+    assert "estimated_unit_price_usd_per_kg" in result["suppliers"][0]
