@@ -1,14 +1,10 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score, precision_score, recall_score, roc_auc_score
-from sklearn.model_selection import GroupShuffleSplit
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
 
 from .data_generator import generate_suppliers
 
@@ -123,9 +119,43 @@ def generate_phase3_validation_history(
     return history
 
 
-def build_predictive_risk_demo(seed: int = PHASE3_SEED) -> dict[str, Any]:
+def load_phase3_validation_history(path: str | Path | None = None) -> pd.DataFrame:
+    """Load the separately stored validation panel, or generate a reproducible fallback."""
+    source = Path(path) if path else Path(__file__).resolve().parents[1] / "data" / "phase3_validation_history.csv"
+    if not source.exists():
+        return generate_phase3_validation_history()
+    history = pd.read_csv(source)
+    required = {
+        "supplier_id", "supplier_name", "period_index", "financial_stability",
+        "delivery_score", "on_time_delivery_pct", "avg_delay_days",
+        "rejection_rate_pct", "risk_score", "deterioration_90d",
+        *FEATURE_COLUMNS,
+    }
+    missing = required.difference(history.columns)
+    if missing:
+        raise ValueError(f"Phase 3 validation file is missing required fields: {sorted(missing)}")
+    if not history["supplier_id"].astype(str).str.startswith("VAL-").all():
+        raise ValueError("Phase 3 validation supplier IDs must use the VAL- prefix.")
+    if history["supplier_id"].nunique() != 120 or len(history) != 120 * HISTORY_MONTHS:
+        raise ValueError("Phase 3 validation file must contain 120 suppliers with 15 periods each.")
+    return history.sort_values(["supplier_id", "period_index"]).reset_index(drop=True)
+
+
+def build_predictive_risk_demo(
+    seed: int = PHASE3_SEED,
+    history: pd.DataFrame | None = None,
+) -> dict[str, Any]:
     """Train and evaluate an interpretable model using supplier-level holdout."""
-    history = generate_phase3_validation_history(seed=seed)
+    if history is None:
+        history = load_phase3_validation_history()
+    else:
+        history = history.copy()
+
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.metrics import accuracy_score, precision_score, recall_score, roc_auc_score
+    from sklearn.model_selection import GroupShuffleSplit
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
     eligible = history[history["period_index"] <= HISTORY_MONTHS - 4].copy()
     X = eligible[FEATURE_COLUMNS].astype(float)
     y = eligible["deterioration_90d"].astype(int)
