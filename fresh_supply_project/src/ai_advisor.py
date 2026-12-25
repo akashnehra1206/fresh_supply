@@ -174,6 +174,7 @@ def _openai_answer(prompt: str) -> str:
         model=model,
         instructions=SYSTEM_INSTRUCTIONS,
         input=prompt,
+        store=False,
     )
     answer = getattr(response, "output_text", None)
     if not answer:
