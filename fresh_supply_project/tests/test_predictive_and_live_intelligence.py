@@ -94,3 +94,7 @@ def test_weather_forecast_parsing_and_supplier_linkage(monkeypatch):
     alerts = build_alert_register(pd.DataFrame(), linked)
     assert len(alerts) == 1
     assert alerts.iloc[0]["alert_type"] == "Weather forecast"
+
+    monitor_weather = linked.copy()
+    monitor_weather["attention"] = "Monitor"
+    assert build_alert_register(pd.DataFrame(), monitor_weather).empty
