@@ -12,8 +12,8 @@ The Streamlit application is organised into seven focused workspaces:
 - **AI Procurement Advisor** — grounded sourcing Q&A and document intelligence, with clear limits on synthetic data and human review.
 - **Supplier Evaluation** — supplier directory and profiles, six-dimension weighted scorecard, ranking movements and side-by-side comparisons.
 - **Smart Sourcing** — eligibility-based supplier shortlisting, decision-pack export and a fresh-produce perishability what-if planner.
-- **Risk Intelligence** — supplier risk watchlist, portfolio exposure analysis and illustrative disruption scenarios.
-- **Sustainable Sourcing** — sustainability and carbon-intensity exploration using clearly labelled synthetic indicators.
+- **Risk Intelligence** — supplier risk watchlist, portfolio exposure analysis, illustrative scenarios and a news-based disruption monitor.
+- **Sustainable Sourcing** — a ranked ESG view that blends environmental and ethical-sourcing indicators, with adjustable priorities and transparent filters.
 - **Data & Reports** — data completeness checks, preview-only imports and a consolidated procurement workbook.
 
 Related tools are grouped under each workspace so the prototype remains focused and easy to demonstrate.
@@ -25,7 +25,7 @@ Fresh Supply is intended to support five practical jobs:
 1. **Screen a broad supplier universe.** Apply one six-dimension scorecard and buyer-defined gates to create a consistent starting shortlist.
 2. **Check buying fit before outreach.** Review synthetic indicative price, minimum order, monthly capacity, lead time, delivery and cold-chain indicators. This helps identify questions to resolve with suppliers before an RFQ or negotiation.
 3. **Protect fresh-produce availability.** Use buyer-entered demand, shelf-life and transit assumptions to test whether a supplier's modelled delay could leave enough freshness buffer.
-4. **Prepare for disruption.** Use the separate risk layer and watchlist to identify suppliers that deserve continuity review and possible backup qualification.
+4. **Prepare for disruption.** Review recent external news headlines, then use the separate supplier-risk layer and watchlist to identify where continuity checks and backup qualification may be needed.
 5. **Explain and document a decision.** Use AI to explain evidence and trade-offs, then export a shortlist/decision pack and complete the required human checks.
 
 ### Recommended buyer workflow
@@ -35,12 +35,12 @@ Fresh Supply is intended to support five practical jobs:
 3. Open **Smart Sourcing**, select a product, then apply quality, delivery, risk and optional commercial constraints.
 4. Compare the best candidates and inspect their supplier profiles.
 5. For perishable products, use **Perishability planner** to test shelf-life and transit assumptions.
-6. Review the risk and sustainability indicators, ask the AI Advisor to explain trade-offs, and export the decision pack.
+6. Review the disruption news signals, supplier-risk and ESG rankings, ask the AI Advisor to explain trade-offs, and export the decision pack.
 7. Before a real award, obtain current quotations and verify capacity, delivery commitments, certificates, food safety, traceability, cold-chain arrangements and contract terms.
 
 ### Expanded synthetic supplier universe
 
-The application generates **600 reproducible fictional supplier records** across 6 regions, 6 product categories, 24 product types and 6 supplier profiles. The combinations provide wider comparisons across different sourcing contexts. The data includes:
+The application generates **600 reproducible fictional supplier records** across 6 regions, 6 product categories, 24 product types and 6 supplier profiles. This expands the 120-supplier reference in the original assignment brief; the larger universe is used to demonstrate broader comparisons. The combinations provide wider comparisons across different sourcing contexts. The data includes:
 
 - Supplier performance: quality, delivery, financial stability, price competitiveness, sustainability and certification scores.
 - Commercial fit: illustrative USD/kg price, minimum order quantity, monthly capacity and payment terms.
@@ -69,6 +69,8 @@ The composite score is the weighted sum of the six 0–100 higher-is-better dime
 `sum(dimension_score * dimension_weight / 100)`
 
 Weights must total exactly 100%. Supplier risk remains a separate exposure layer and is not silently added as a seventh scorecard dimension.
+
+The separate ESG ranking blends an environmental score (70% synthetic sustainability indicator and 30% relative carbon performance) with an ethical-sourcing score (70% synthetic ethical-labour indicator and 30% certification score). The default blend gives environmental performance 60% weight and ethical sourcing 40%; buyers can change that balance. Carbon performance is normalised within the selected comparison group, so category-level comparisons are preferable. This ESG ranking is separate from the six-dimension supplier scorecard.
 
 Scenario simulations use explicit illustrative assumptions. They are not forecasts, price elasticity estimates or statements about actual supplier capacity.
 
@@ -134,7 +136,7 @@ The application now also includes:
 
 No historical demand, sales, inventory, actual shelf-life, temperature log or supplier lead-time series is included. The perishability planner is therefore a transparent what-if calculator using assumptions entered by the user, not a statistical demand forecast or spoilage prediction.
 
-The watchlist is rule-based. Calling it predictive AI would be misleading until time-stamped historical data and a validated forecasting/risk model exist.
+The watchlist is rule-based. Calling it predictive AI would be misleading until time-stamped historical data and a validated forecasting/risk model exist. The disruption monitor queries recent news headlines from the GDELT DOC API, caches results for 15 minutes and uses headline keywords only to label attention. News coverage is not proof of an active disruption and is not automatically linked to suppliers or routes. Users must verify the article, affected location and supplier impact. Attribute the news source to the [GDELT Project](https://www.gdeltproject.org/).
 
 The smart sourcing studio ranks suppliers using the current composite score and applies explicit eligibility gates. It does not optimise a real multi-objective cost function, confirm supplier capacity or place orders.
 

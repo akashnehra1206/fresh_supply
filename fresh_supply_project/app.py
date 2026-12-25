@@ -21,6 +21,13 @@ from src.scoring import DEFAULT_WEIGHTS, DIMENSION_LABELS, calculate_scores
 from src.ai_advisor import ask_procurement_advisor, build_supplier_context
 from src.decision_engine import assess_perishability, build_award_pack, build_risk_watchlist, recommend_suppliers
 from src.document_intelligence import build_document_context, extract_document_text
+from src.esg_engine import rank_sustainable_suppliers
+from src.disruption_monitor import fetch_disruption_articles
+
+
+@st.cache_data(ttl=900, show_spinner=False)
+def cached_disruption_articles(topic: str, time_window: str) -> pd.DataFrame:
+    return fetch_disruption_articles(topic, time_window)
 
 st.set_page_config(
     page_title="Fresh Supply | Procurement Intelligence",
@@ -348,7 +355,7 @@ workspace_routes = {
     "02  AI Procurement Advisor": ["AI Procurement Advisor", "Document intelligence"],
     "03  Supplier Evaluation": ["Supplier directory", "Supplier 360°", "Smart scorecard", "Supplier comparison"],
     "04  Smart Sourcing": ["Smart sourcing studio", "Perishability planner"],
-    "05  Risk Intelligence": ["Risk watchlist", "Risk intelligence", "Scenario simulator"],
+    "05  Risk Intelligence": ["Risk watchlist", "Risk intelligence", "Scenario simulator", "Disruption monitor"],
     "06  Sustainable Sourcing": ["Sustainable sourcing"],
     "07  Data & Reports": ["Data quality & imports", "Reports centre"],
 }
@@ -386,7 +393,7 @@ with st.expander("Quick guide: how to use Fresh Supply", expanded=page == "Execu
     with guide3:
         quick_step("03 · Make a shortlist", "Evaluate and source", "Compare suppliers, set buying requirements and review the shortlist.")
     with guide4:
-        quick_step("04 · Check before action", "Review risk and evidence", "Check sustainability, assumptions and required due diligence. Use AI to explain the evidence.")
+        quick_step("04 · Check before action", "Review risk, news and evidence", "Check supplier risk, recent disruption headlines, ESG signals and the evidence needed before selection.")
     st.caption("Overall supplier score measures performance across six weighted dimensions. Risk is a separate view of possible exposure, not a seventh scorecard dimension.")
 
 if page == "Executive cockpit":
@@ -840,6 +847,85 @@ elif page == "Risk watchlist":
         elif not providers:
             st.caption("Add an AI API key to generate a mitigation plan. The rule-based watchlist works without AI.")
 
+
+elif page == "Disruption monitor":
+    hero(
+        "External news signals",
+        "See supply-chain disruption headlines.",
+        "Review recent news about logistics, trade restrictions, extreme weather and agricultural supply. Use headlines as prompts for verification, not as confirmed supplier incidents.",
+    )
+    controls_a, controls_b = st.columns(2)
+    topic = controls_a.selectbox(
+        "What should we monitor?",
+        ["All signals", "Logistics", "Trade & geopolitical", "Weather & climate", "Agriculture & food"],
+        key="disruption_topic",
+    )
+    time_window = controls_b.selectbox(
+        "How recent?",
+        ["24h", "3d", "7d", "14d"],
+        index=2,
+        key="disruption_time_window",
+        format_func=lambda value: {"24h": "Last 24 hours", "3d": "Last 3 days", "7d": "Last 7 days", "14d": "Last 14 days"}[value],
+    )
+    refresh_col, source_col = st.columns([1, 3])
+    if refresh_col.button("Refresh news signals", type="primary", use_container_width=True):
+        cached_disruption_articles.clear()
+        st.rerun()
+    source_col.caption("External source: GDELT Project · Results are cached for 15 minutes to keep the app responsive.")
+    try:
+        with st.spinner("Checking recent news coverage…"):
+            articles = cached_disruption_articles(topic, time_window)
+        if articles.empty:
+            st.info("No matching articles were returned for this topic and time window. Try a wider time range or All signals.")
+        else:
+            high_count = int(articles["attention"].eq("High attention").sum())
+            watch_count = int(articles["attention"].eq("Watch").sum())
+            k1, k2, k3 = st.columns(3)
+            k1.metric("Headlines found", len(articles))
+            k2.metric("High-attention headlines", high_count)
+            k3.metric("Watch headlines", watch_count)
+            st.caption(
+                "Attention labels are assigned using headline keywords only. "
+                "They do not measure the real-world severity, confirm an event, or identify the affected supplier."
+            )
+            view = articles.rename(columns={
+                "attention": "Attention",
+                "topic": "Signal type",
+                "title": "Headline",
+                "domain": "News source",
+                "seendate": "Seen by GDELT (UTC)",
+                "sourcecountry": "Publisher country",
+                "url": "Article",
+            })
+            st.dataframe(
+                view[["Attention", "Signal type", "Headline", "News source", "Seen by GDELT (UTC)", "Publisher country", "Article"]],
+                use_container_width=True,
+                hide_index=True,
+                height=520,
+                column_config={
+                    "Article": st.column_config.LinkColumn("Article", display_text="Open article"),
+                },
+            )
+            st.download_button(
+                "Download news signals",
+                data=articles.to_csv(index=False).encode("utf-8"),
+                file_name="fresh_supply_disruption_news.csv",
+                mime="text/csv",
+            )
+            card_note(
+                "What to do next",
+                "Open the relevant article, check whether the event is current and affects a sourcing country or route, "
+                "then contact suppliers for their actual exposure and mitigation plan. Use the Risk Watchlist to review "
+                "the separate synthetic supplier-risk indicators.",
+                "blue",
+            )
+    except Exception:
+        st.warning("The external news service could not be reached just now. Try refreshing later. Your supplier risk dashboard and watchlist still work.")
+    st.caption(
+        "News coverage is supplied by the GDELT Project (https://www.gdeltproject.org/). "
+        "Headlines may be duplicated, delayed, incomplete or unrelated to a specific supplier. Verify with the publisher and supplier."
+    )
+
 elif page == "Document intelligence":
     hero(
         "Supplier document review",
@@ -1085,38 +1171,113 @@ elif page == "Risk intelligence":
         render_empty("No suppliers match these filters.")
 
 elif page == "Sustainable sourcing":
-    hero("Sustainable sourcing", "Include sustainability in sourcing decisions.", "Compare the demonstration sustainability and carbon indicators alongside supplier performance. These values are illustrative, not audited ESG disclosures.")
-    data = filtered_suppliers(scored, "esg")
-    c1, c2, c3 = st.columns(3)
-    min_esg = c1.slider("Minimum sustainability score", 0, 100, 70)
-    max_carbon = c2.slider("Maximum carbon intensity", 10, 120, 80, help="kg CO₂e per tonne in this synthetic dataset.")
-    verified_ethics = c3.toggle("Require positive ethical-labour indicator", value=False)
-    verified_food = st.toggle("Require positive food-safety indicator", value=False)
-    data = data[(data["sustainability_score"] >= min_esg) & (data["carbon_kg_per_tonne"] <= max_carbon)]
-    if verified_ethics:
-        data = data[data["ethical_labour_verified"] == 1]
-    if verified_food:
-        data = data[data["food_safety_verified"] == 1]
-    a, b, c = st.columns(3)
-    a.metric("Qualifying suppliers", len(data))
-    b.metric("Average sustainability", f"{safe_mean(data, 'sustainability_score'):.1f}")
-    c.metric("Average carbon intensity", f"{safe_mean(data, 'carbon_kg_per_tonne'):.1f} kg/t")
-    if len(data):
-        scatter = px.scatter(data, x="carbon_kg_per_tonne", y="sustainability_score",
-                             color="region", size="composite_score", hover_name="supplier_name",
-                             labels={"carbon_kg_per_tonne": "Carbon kg CO₂e / tonne", "sustainability_score": "Sustainability score"})
-        scatter.update_layout(**PLOT_LAYOUT, height=420)
-        st.plotly_chart(scatter, use_container_width=True)
-        st.dataframe(data[["supplier_name", "country", "category", "sustainability_score",
-                           "carbon_kg_per_tonne", "ethical_labour_verified", "food_safety_verified",
-                           "certifications"]], use_container_width=True, hide_index=True)
-        export_controls(data, "fresh_supply_sustainable_sourcing.xlsx")
-    card_note(
-        "How to use these indicators",
-        "Use the view to identify suppliers worth further sustainability review and compare carbon-intensity trade-offs. Before making an ESG claim or awarding business, request current emissions methodology, audit records, certificate scope and supporting evidence.",
-        "blue",
+    hero(
+        "Responsible sourcing",
+        "Rank suppliers by environmental and ethical performance.",
+        "Use a clear ESG score to compare suppliers, then inspect the evidence indicators behind each result.",
     )
-    st.caption("All ESG, certification and emissions indicators are synthetic. They are not audited or independently verified.")
+    data = scored.copy()
+    scope1, scope2 = st.columns(2)
+    category_options = ["All categories"] + CATEGORIES
+    region_options = ["All regions"] + list(REGIONS)
+    category_choice = scope1.selectbox("Product category", category_options, key="esg_category")
+    region_choice = scope2.selectbox("Sourcing region", region_options, key="esg_region")
+    if category_choice != "All categories":
+        data = data[data["category"].eq(category_choice)]
+    if region_choice != "All regions":
+        data = data[data["region"].eq(region_choice)]
+    if category_choice == "All categories":
+        st.caption("For the fairest carbon comparison, select one category. Different products can have very different emissions baselines.")
+
+    controls1, controls2, controls3 = st.columns(3)
+    environment_weight = controls1.slider(
+        "Importance of environment (%)", 20, 80, 60, 5, key="esg_environment_weight",
+        help="The ethical-sourcing weight is the remainder, so the two weights always total 100%.",
+    )
+    minimum_esg = controls2.slider("Minimum ESG score", 0, 100, 0, 5, key="esg_minimum_score")
+    maximum_carbon = controls3.slider(
+        "Maximum carbon intensity (kg CO₂e/tonne)", 10, 125, 125, 5, key="esg_maximum_carbon",
+    )
+    require_ethical = st.checkbox(
+        "Only include suppliers with a positive ethical-labour indicator",
+        value=False,
+        key="esg_require_ethical",
+    )
+
+    ranked_esg = rank_sustainable_suppliers(
+        data,
+        environmental_weight=environment_weight,
+        minimum_esg_score=minimum_esg,
+        maximum_carbon_kg_per_tonne=maximum_carbon,
+        require_ethical_labour=require_ethical,
+        top_n=600,
+    )
+    st.caption(
+        f"Scoring mix: **Environment {environment_weight}%** · "
+        f"**Ethical sourcing {100 - environment_weight}%**. "
+        "Carbon performance is compared within the selected supplier group."
+    )
+    if ranked_esg.empty:
+        st.info("No suppliers meet these ESG filters. Raise the carbon limit or remove the ethical-labour requirement.")
+    else:
+        best = ranked_esg.iloc[0]
+        a, b, c, d = st.columns(4)
+        a.metric("Suppliers assessed", len(data))
+        b.metric("Suppliers meeting filters", len(ranked_esg))
+        c.metric("Top ESG score", f"{best['esg_score']:.1f}/100")
+        d.metric("Top-ranked supplier", str(best["supplier_name"]))
+        card_note(
+            "How to read this ranking",
+            "Environmental score combines the synthetic sustainability indicator and relative carbon performance. "
+            "Ethical-sourcing score combines the synthetic ethical-labour indicator and certification score. "
+            "These are screening signals, not verified audits or ESG disclosures.",
+            "blue",
+        )
+        top_esg = ranked_esg.head(10).sort_values("esg_score", ascending=True)
+        fig = px.bar(
+            top_esg,
+            x="esg_score",
+            y="supplier_name",
+            orientation="h",
+            color="esg_score",
+            color_continuous_scale=["#cfe4d5", "#176b4b"],
+            labels={"esg_score": "ESG score / 100", "supplier_name": "Supplier"},
+        )
+        fig.update_layout(**PLOT_LAYOUT, height=390, coloraxis_showscale=False, yaxis_title=None, xaxis=dict(range=[0, 100]))
+        st.plotly_chart(fig, use_container_width=True)
+        display_columns = [
+            "esg_rank", "supplier_name", "country", "category",
+            "esg_score", "environmental_score", "ethical_score",
+            "sustainability_score", "carbon_kg_per_tonne",
+            "ethical_labour_verified", "certification_score",
+        ]
+        st.dataframe(
+            ranked_esg[display_columns].head(50),
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "esg_rank": st.column_config.NumberColumn("ESG rank", format="%d"),
+                "esg_score": st.column_config.ProgressColumn("ESG score", min_value=0, max_value=100, format="%.1f"),
+                "environmental_score": st.column_config.NumberColumn("Environment /100", format="%.1f"),
+                "ethical_score": st.column_config.NumberColumn("Ethical sourcing /100", format="%.1f"),
+                "carbon_kg_per_tonne": st.column_config.NumberColumn("Carbon kg CO₂e/t", format="%.1f"),
+            },
+        )
+        st.download_button(
+            "Download ESG supplier ranking",
+            data=ranked_esg.to_csv(index=False).encode("utf-8"),
+            file_name="fresh_supply_esg_supplier_ranking.csv",
+            mime="text/csv",
+        )
+        with st.expander("See exactly how the ESG score is calculated"):
+            st.markdown(
+                "- **Environmental score:** 70% sustainability indicator + 30% carbon performance.\n"
+                "- **Ethical-sourcing score:** 70% ethical-labour indicator + 30% certification score.\n"
+                "- **Overall ESG score:** weighted blend of the environmental and ethical-sourcing scores above.\n\n"
+                "Lower carbon intensity receives a higher carbon-performance score within the selected supplier group. "
+                "All supplier values are synthetic and must be checked with current certificates, audit records and emissions evidence."
+            )
+    st.caption("Synthetic ESG and certification indicators are for academic demonstration only. They are not audited or independently verified.")
 
 elif page == "Data quality & imports":
     hero("Data & reports", "Check the data and export your findings.", "Review the demonstration dataset, validate another supplier file without replacing the active data, and download a workbook for your assignment.")
@@ -1178,7 +1339,7 @@ elif page == "Reports centre":
     hero("Decision-ready outputs", "Package the evidence behind your sourcing view.", "Generate an Excel workbook with portfolio rankings, risk register, sustainability view and the scoring configuration used.")
     ranked = scored.sort_values("rank").copy()
     risk = ranked[ranked["risk_level"].isin(["Medium", "High"])].sort_values("risk_score", ascending=False)
-    esg = ranked.sort_values(["sustainability_score", "carbon_kg_per_tonne"], ascending=[False, True])
+    esg = rank_sustainable_suppliers(ranked, environmental_weight=60, top_n=max(1, len(ranked)))
     config = pd.DataFrame({"Dimension": [DIMENSION_LABELS[k] for k in weights],
                            "Weight (%)": [weights[k] for k in weights]})
     readme = pd.DataFrame({
@@ -1198,7 +1359,7 @@ elif page == "Reports centre":
     workbook = make_excel({
         "Executive ranking": ranked,
         "Risk register": risk,
-        "Sustainable sourcing": esg,
+        "ESG supplier ranking": esg,
         "Score configuration": config,
         "Read me": readme,
     })
