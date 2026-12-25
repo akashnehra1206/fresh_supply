@@ -466,6 +466,7 @@ elif page == "AI Procurement Advisor":
                             context=evidence,
                             history=st.session_state.advisor_history[:-1],
                             provider=provider,
+                            tool_data=scored if provider == "Gemini" else None,
                         )
                     st.markdown(answer)
                 st.session_state.advisor_history.append({"role": "assistant", "content": answer})
@@ -567,6 +568,7 @@ elif page == "Smart sourcing studio":
                         context,
                         [],
                         provider_options[0],
+                        tool_data=scored if provider_options[0] == "Gemini" else None,
                     )
                 st.markdown("### AI sourcing rationale")
                 st.markdown(answer)
@@ -668,6 +670,7 @@ elif page == "Risk watchlist":
                     context,
                     [],
                     providers[0],
+                    tool_data=scored if providers[0] == "Gemini" else None,
                 )
             st.markdown("### AI mitigation plan")
             st.markdown(answer)
@@ -706,7 +709,13 @@ elif page == "Document intelligence":
                     "Cite short phrases or section headings from the supplied text where possible."
                 )
                 with st.spinner("Reviewing extracted document text…"):
-                    answer = ask_procurement_advisor(question, doc_context, [], provider_options[0])
+                    answer = ask_procurement_advisor(
+                        question,
+                        doc_context,
+                        [],
+                        provider_options[0],
+                        tool_data=scored if provider_options[0] == "Gemini" else None,
+                    )
                 st.markdown("### AI document review")
                 st.markdown(answer)
         except Exception as exc:
