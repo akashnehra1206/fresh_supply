@@ -133,16 +133,24 @@ PLOT_LAYOUT = dict(
 # ---------------------------------------------------------------------------
 # Data and shared helpers
 # ---------------------------------------------------------------------------
+TARGET_SUPPLIER_COUNT = 600
+REQUIRED_PROCUREMENT_FIELDS = {
+    "supplier_profile", "estimated_unit_price_usd_per_kg",
+    "minimum_order_tonnes", "monthly_capacity_tonnes", "lead_time_days",
+    "cold_chain_score", "traceability_score", "payment_terms_days",
+}
+
+
 @st.cache_data(show_spinner=False)
 def load_data() -> pd.DataFrame:
+    """Load the current dataset or regenerate a reproducible expanded demo universe."""
     path = ROOT / "data" / "suppliers.csv"
     if path.exists():
         frame = pd.read_csv(path)
-    else:
-        frame = generate_suppliers(120, 42)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        frame.to_csv(path, index=False)
-    return frame
+        if len(frame) >= TARGET_SUPPLIER_COUNT and REQUIRED_PROCUREMENT_FIELDS.issubset(frame.columns):
+            return frame
+    # Older bundled CSVs are superseded in memory by the richer synthetic dataset.
+    return generate_suppliers(TARGET_SUPPLIER_COUNT, 42)
 
 
 def score_data(frame: pd.DataFrame, weights: dict[str, int] | None = None) -> pd.DataFrame:
@@ -217,6 +225,9 @@ def display_table(frame: pd.DataFrame, height: int = 420) -> None:
             "delivery_score": st.column_config.NumberColumn("Delivery", format="%.1f"),
             "sustainability_score": st.column_config.NumberColumn("Sustainability", format="%.1f"),
             "risk_score": st.column_config.ProgressColumn("Risk exposure", min_value=0, max_value=100, format="%.1f"),
+            "estimated_unit_price_usd_per_kg": st.column_config.NumberColumn("Indicative price (USD/kg)", format="$%.2f"),
+            "monthly_capacity_tonnes": st.column_config.NumberColumn("Capacity (t/month)", format="%.1f"),
+            "lead_time_days": st.column_config.NumberColumn("Lead time (days)", format="%d"),
             "carbon_kg_per_tonne": st.column_config.NumberColumn("Carbon kg CO₂e/t", format="%.1f"),
         },
     )
@@ -224,16 +235,20 @@ def display_table(frame: pd.DataFrame, height: int = 420) -> None:
 
 def supplier_view(frame: pd.DataFrame) -> pd.DataFrame:
     columns = [
-        "rank", "supplier_id", "supplier_name", "country", "region", "category",
-        "composite_score", "quality_score", "delivery_score", "risk_level",
+        "rank", "supplier_id", "supplier_name", "supplier_profile",
+        "country", "category", "product", "composite_score",
+        "quality_score", "delivery_score", "estimated_unit_price_usd_per_kg", "risk_level",
     ]
     names = {
         "rank": "Rank", "supplier_id": "Supplier ID", "supplier_name": "Supplier",
-        "country": "Country", "region": "Region", "category": "Category",
+        "supplier_profile": "Supplier profile", "country": "Country",
+        "category": "Category", "product": "Product",
         "composite_score": "Overall score", "quality_score": "Quality",
-        "delivery_score": "Delivery", "risk_level": "Risk",
+        "delivery_score": "Delivery", "estimated_unit_price_usd_per_kg": "Indicative USD/kg",
+        "risk_level": "Risk",
     }
-    return frame[columns].rename(columns=names)
+    available = [column for column in columns if column in frame.columns]
+    return frame[available].rename(columns=names)
 
 
 def filtered_suppliers(frame: pd.DataFrame, key: str) -> pd.DataFrame:
@@ -266,7 +281,7 @@ def score_explanation(row: pd.Series, weights: dict[str, int]) -> str:
 
 def render_supplier_profile(row: pd.Series, weights: dict[str, int]) -> None:
     st.markdown(f"### {row['supplier_name']}")
-    st.caption(f"{row['supplier_id']} · {row['product']} · {row['category']} · {row['country']} · {row['region']}")
+    st.caption(f"{row['supplier_id']} · {row['supplier_profile']} · {row['product']} · {row['category']} · {row['country']} · {row['region']}")
     a, b, c, d = st.columns(4)
     a.metric("Current rank", f"#{int(row['rank'])}")
     b.metric("Composite score", f"{row['composite_score']:.1f}/100")
@@ -298,7 +313,17 @@ def render_supplier_profile(row: pd.Series, weights: dict[str, int]) -> None:
                   color_continuous_scale=["#a8d5b7", "#d99a32", "#c65c51"], range_color=(0, 100))
     bars.update_layout(**PLOT_LAYOUT, height=260, coloraxis_showscale=False, xaxis=dict(range=[0, 100], title=None))
     st.plotly_chart(bars, use_container_width=True, key=f"profile_risk_{row['supplier_id']}")
-    st.caption("Supplier attributes, certificates, scores and risk indicators are synthetic demonstration data, not verified disclosures.")
+    st.markdown("**Commercial and operating fit**")
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Indicative price", f"${row['estimated_unit_price_usd_per_kg']:.2f}/kg", help="Synthetic reference price for demonstration. Request a current written quotation.")
+    m2.metric("Monthly capacity", f"{row['monthly_capacity_tonnes']:.1f} tonnes")
+    m3.metric("Minimum order", f"{row['minimum_order_tonnes']:.1f} tonnes")
+    m4.metric("Indicative lead time", f"{int(row['lead_time_days'])} days", help="Synthetic planning value. Confirm the supplier's current lead time.")
+    m5, m6, m7 = st.columns(3)
+    m5.metric("Cold-chain indicator", f"{row['cold_chain_score']:.1f}/100")
+    m6.metric("Traceability indicator", f"{row['traceability_score']:.1f}/100")
+    m7.metric("Payment terms", f"{int(row['payment_terms_days'])} days")
+    st.caption("Supplier attributes, commercial estimates, certificates, scores and risk indicators are synthetic demonstration data, not verified disclosures.")
 
 
 # ---------------------------------------------------------------------------
@@ -424,9 +449,33 @@ if page == "Executive cockpit":
         if len(data) and (data["ethical_labour_verified"] == 0).any():
             card_note("Ethical-labour indicator gaps", f"{int((data['ethical_labour_verified'] == 0).sum())} suppliers have a negative synthetic ethical-labour indicator.", "amber")
     st.markdown("")
-    section_header("Top suppliers at a glance")
+    section_header("What this helps a procurement team do", "Fresh Supply turns a large supplier list into a structured set of decisions. The outputs support screening and review; they do not replace quotations or due diligence.")
+    value_row_1 = st.columns(3)
+    with value_row_1[0]:
+        quick_step("01 · Evaluation", "Compare suppliers consistently", "Apply one six-factor scorecard instead of comparing vendors using disconnected spreadsheets and personal judgement.")
+    with value_row_1[1]:
+        quick_step("02 · Buying fit", "Check commercial practicality", "Screen indicative price, minimum order, monthly capacity and lead time before spending time on supplier discussions.")
+    with value_row_1[2]:
+        quick_step("03 · Freshness", "Protect the shelf-life window", "Test transit and delay assumptions against the remaining shelf life and the cover your business needs.")
+    value_row_2 = st.columns(3)
+    with value_row_2[0]:
+        quick_step("04 · Continuity", "See where backup options matter", "Identify higher-exposure suppliers and build a review queue for continuity planning.")
+    with value_row_2[1]:
+        quick_step("05 · Responsibility", "Compare sustainability signals", "See carbon and sustainability trade-offs alongside price, service and quality.")
+    with value_row_2[2]:
+        quick_step("06 · Governance", "Keep a decision trail", "Export the shortlist criteria, supplier evidence and checks that buyers should complete before an award.")
+    with st.expander("Worked example: sourcing tomatoes for a retail distribution centre"):
+        st.markdown(
+            "1. Open **Smart Sourcing** and choose **Vegetables → Tomatoes**.\n"
+            "2. Enter a monthly requirement and apply price, quality, delivery and risk limits.\n"
+            "3. Review the eligible suppliers. Compare the top two or three in **Supplier Evaluation**.\n"
+            "4. Open **Perishability planner** and enter daily demand, shelf life at dispatch, transit time and required sales cover.\n"
+            "5. Export the decision pack. Before selecting a supplier, obtain live quotations and verify capacity, certificates, cold-chain controls and delivery commitments."
+        )
+        st.caption("The worked example uses fictional supplier data and buyer-entered assumptions. It demonstrates the process, not a real purchase recommendation.")
+    section_header("Top suppliers at a glance", "Use this as a starting shortlist, then check commercial fit and the complete supplier profile.")
     if len(data):
-        display_table(supplier_view(data.nsmallest(10, "rank")), 390)
+        display_table(supplier_view(data.nsmallest(10, "rank")), 430)
         export_controls(data, "fresh_supply_executive_portfolio.xlsx")
 
 elif page == "AI Procurement Advisor":
@@ -447,6 +496,7 @@ elif page == "AI Procurement Advisor":
     with top_a:
         st.markdown("**What would you like to decide?**")
         st.caption("Ask a question in everyday language. The advisor uses the current demonstration data to explain supplier options, compare trade-offs or flag risks.")
+        st.caption("Try: Which tomato suppliers can meet a 30-tonne monthly requirement? What trade-offs should I discuss with the top three? What should I verify before issuing an RFQ?")
     with top_b:
         if providers:
             provider = st.selectbox("AI provider", providers, index=0)
@@ -456,9 +506,9 @@ elif page == "AI Procurement Advisor":
 
     sample_cols = st.columns(3)
     prompts = [
-        "Which three suppliers should we shortlist for vegetables, and why?",
-        "Compare the strongest quality and cost trade-offs in the supplier universe.",
-        "Which suppliers deserve a continuity review based on the modelled risk data?",
+        "Show me three tomato suppliers that could fit a 30-tonne monthly requirement. Explain the trade-offs.",
+        "What does Fresh Supply help a procurement team decide, and what should the buyer do next?",
+        "Which suppliers deserve a continuity review, and what evidence should I request?",
     ]
     for col, prompt_text in zip(sample_cols, prompts):
         if col.button(prompt_text, use_container_width=True):
@@ -516,21 +566,64 @@ elif page == "Smart sourcing studio":
         "Build an explainable supplier shortlist.",
         "Set buyer requirements, apply transparent eligibility gates, compare eligible suppliers and prepare a human-review award pack.",
     )
-    st.subheader("Step 1 · Tell us what you need")
-    st.caption("Choose the product and minimum standards a supplier must meet. The filters below are eligibility rules, not recommendations.")
-    left, right = st.columns([1, 1])
-    with left:
-        category = st.selectbox("Product category", CATEGORIES, key="studio_category")
-        products = sorted(raw.loc[raw["category"] == category, "product"].dropna().unique().tolist())
-        product_choice = st.selectbox("Product / SKU group", ["All products"] + products, key="studio_product")
-        risk_ceiling = st.slider("Highest acceptable risk", 0, 100, 60, key="studio_risk", help="0 means lower modelled exposure. 100 means higher exposure.")
-        min_quality = st.slider("Minimum quality rating", 0, 100, 70, key="studio_quality", help="Only suppliers at or above this quality score will qualify.")
-    with right:
-        min_delivery = st.slider("Minimum delivery score", 0, 100, 70, key="studio_delivery")
+    st.subheader("Step 1 · Tell us what you are buying")
+    st.caption("Start with the product. Then add the buying limits that matter to your order. Optional checks can be left off.")
+    buy1, buy2, buy3 = st.columns(3)
+    category = buy1.selectbox("Product category", CATEGORIES, key="studio_category")
+    products = sorted(raw.loc[raw["category"] == category, "product"].dropna().unique().tolist())
+    product_choice = buy2.selectbox("Product / SKU group", ["All products"] + products, key="studio_product")
+    top_n = buy3.slider("Shortlist size", 1, 10, 5, key="studio_count")
+
+    guard1, guard2, guard3 = st.columns(3)
+    risk_ceiling = guard1.slider(
+        "Highest acceptable risk", 0, 100, 60, key="studio_risk",
+        help="Lower is safer. The risk score is separate from the overall supplier performance score.",
+    )
+    min_quality = guard2.slider(
+        "Minimum quality rating", 0, 100, 70, key="studio_quality",
+        help="Suppliers below this quality score are excluded.",
+    )
+    min_delivery = guard3.slider(
+        "Minimum delivery rating", 0, 100, 70, key="studio_delivery",
+        help="Suppliers below this delivery score are excluded.",
+    )
+
+    product_scope = raw[(raw["category"] == category)]
+    if product_choice != "All products":
+        product_scope = product_scope[product_scope["product"] == product_choice]
+    typical_price = float(product_scope["estimated_unit_price_usd_per_kg"].median()) if len(product_scope) else 1.0
+    indicative_price_ceiling = max(0.05, round(typical_price * 1.25, 2))
+
+    with st.expander("Optional buying constraints: price, volume and cold chain", expanded=True):
+        st.caption("These filters help check whether a supplier looks commercially and operationally suitable. All values are synthetic estimates.")
+        opt1, opt2, opt3 = st.columns(3)
+        use_volume_check = opt1.checkbox("Check monthly volume and minimum order", value=False, key="studio_use_volume")
+        required_volume = opt1.number_input(
+            "Required monthly volume (tonnes)", min_value=0.5, value=20.0, step=0.5,
+            disabled=not use_volume_check, key="studio_volume",
+            help="A supplier must have enough monthly capacity and a minimum order no larger than your requirement.",
+        )
+        if product_choice == "All products":
+            st.caption("Choose one exact product to apply a fair per-kg price ceiling. Different products have different price ranges.")
+        use_price_check = opt2.checkbox(
+            "Apply indicative price ceiling", value=False, key="studio_use_price",
+            disabled=product_choice == "All products",
+        )
+        max_price = opt2.number_input(
+            "Maximum indicative price (USD/kg)", min_value=0.05, value=indicative_price_ceiling,
+            step=0.05, disabled=not use_price_check, key="studio_max_price",
+            help="Screens the synthetic reference price only. Always obtain a current supplier quotation.",
+        )
+        use_cold_chain_check = opt3.checkbox("Apply cold-chain minimum", value=False, key="studio_use_cold")
+        min_cold_chain = opt3.slider(
+            "Minimum cold-chain indicator", 0, 100, 65, key="studio_cold_min",
+            disabled=not use_cold_chain_check,
+            help="A screening indicator, not an audit or temperature-log verification.",
+        )
         require_food = st.checkbox("Require positive food-safety indicator", value=False, key="studio_food")
         require_ethics = st.checkbox("Require positive ethical-labour indicator", value=False, key="studio_ethics")
-        top_n = st.slider("Shortlist size", 1, 10, 5, key="studio_count")
-    st.subheader("Step 2 · Review eligible suppliers")
+
+    st.subheader("Step 2 · Review suppliers that meet your requirements")
     shortlist, criteria = recommend_suppliers(
         scored,
         category=category,
@@ -541,6 +634,9 @@ elif page == "Smart sourcing studio":
         require_food_safety=require_food,
         require_ethical_labour=require_ethics,
         top_n=top_n,
+        required_monthly_volume_tonnes=required_volume if use_volume_check else None,
+        max_unit_price_usd_per_kg=max_price if use_price_check and product_choice != "All products" else None,
+        min_cold_chain_score=min_cold_chain if use_cold_chain_check else None,
     )
     eligible_count = criteria["eligible_count"]
     metric_cols = st.columns(3)
@@ -554,7 +650,9 @@ elif page == "Smart sourcing studio":
         shown_cols = [
             "shortlist_position", "supplier_id", "supplier_name", "country",
             "composite_score", "quality_score", "delivery_score",
-            "price_competitiveness", "risk_score", "risk_level", "selection_notes",
+            "estimated_unit_price_usd_per_kg", "minimum_order_tonnes",
+            "monthly_capacity_tonnes", "lead_time_days", "cold_chain_score",
+            "risk_score", "risk_level", "selection_notes",
         ]
         st.dataframe(
             shortlist[shown_cols],
@@ -563,7 +661,17 @@ elif page == "Smart sourcing studio":
             column_config={
                 "composite_score": st.column_config.ProgressColumn("Overall score", min_value=0, max_value=100, format="%.1f"),
                 "risk_score": st.column_config.ProgressColumn("Risk exposure", min_value=0, max_value=100, format="%.1f"),
+                "estimated_unit_price_usd_per_kg": st.column_config.NumberColumn("Indicative USD/kg", format="$%.2f"),
+                "monthly_capacity_tonnes": st.column_config.NumberColumn("Capacity t/month", format="%.1f"),
+                "minimum_order_tonnes": st.column_config.NumberColumn("Minimum order t", format="%.1f"),
+                "lead_time_days": st.column_config.NumberColumn("Lead time days", format="%d"),
+                "cold_chain_score": st.column_config.NumberColumn("Cold-chain /100", format="%.1f"),
             },
+        )
+        card_note(
+            "How to use this shortlist",
+            "Treat these as candidates for an RFQ, not approved suppliers. Request current written prices and availability, validate the minimum order and monthly capacity, verify certificates and cold-chain controls, then compare landed cost and service commitments.",
+            "blue",
         )
         selected_ids = st.multiselect(
             "Select suppliers for the decision pack",
@@ -590,7 +698,15 @@ elif page == "Smart sourcing studio":
                 file_name="fresh_supply_supplier_decision_pack.json",
                 mime="application/json",
             )
-            st.dataframe(pd.DataFrame({"Required human checks": award_pack["required_human_checks"]}), use_container_width=True, hide_index=True)
+            st.markdown("**Your next actions before an award**")
+            st.markdown(
+                "1. Send the same RFQ and specification to the shortlisted suppliers.\n"
+                "2. Confirm current price, volume availability, minimum order and delivery dates.\n"
+                "3. Verify certificates, traceability, cold-chain arrangements and product samples.\n"
+                "4. Compare total landed cost and document the final approval under your procurement policy."
+            )
+            with st.expander("Full due-diligence checklist"):
+                st.dataframe(pd.DataFrame({"Required human checks": award_pack["required_human_checks"]}), use_container_width=True, hide_index=True)
             provider_options = (["Gemini"] if os.getenv("GEMINI_API_KEY") else []) + (["OpenAI"] if os.getenv("OPENAI_API_KEY") else [])
             if provider_options and st.button("Ask AI to explain this shortlist", type="primary"):
                 context = build_supplier_context(scored, weights, st.session_state.scenario, f"{category} {product_choice}")
@@ -640,6 +756,11 @@ elif page == "Perishability planner":
         k3.metric("Tight buffer", tight)
         k4.metric("Insufficient buffer", infeasible)
         st.caption("Expected arrival days = buyer transit assumption + supplier's synthetic average delay. This is a deterministic sensitivity check, not a demand forecast or spoilage prediction.")
+        card_note(
+            "How to act on the freshness result",
+            "Prioritise suppliers marked Viable for an RFQ. Treat Tight suppliers as alternatives that need an earlier dispatch or a revised stock-cover plan. Do not rely on an Infeasible result without changing the transit, shelf-life or cover assumptions. Confirm actual shelf life and temperature records with the supplier.",
+            "blue",
+        )
         chart = px.bar(
             results.sort_values("freshness_buffer_days"),
             x="freshness_buffer_days",
@@ -688,6 +809,11 @@ elif page == "Risk watchlist":
         st.success("No suppliers meet the current watchlist rules.")
     else:
         st.dataframe(watch, use_container_width=True, hide_index=True)
+        card_note(
+            "What to do with this queue",
+            "Start with High-priority reviews. Ask the supplier for current service evidence, open corrective actions for delivery or compliance gaps, and document a qualified backup source where continuity matters. A flag is a prompt to investigate, not proof of a supplier failure.",
+            "blue",
+        )
         st.download_button(
             "Download risk review queue",
             data=watch.to_csv(index=False).encode("utf-8"),
@@ -944,6 +1070,11 @@ elif page == "Risk intelligence":
                          color_continuous_scale=["#b7d9c4", "#d99a32", "#c65c51"])
             fig.update_layout(**PLOT_LAYOUT, height=350, coloraxis_showscale=False, xaxis=dict(range=[0,100]), yaxis_title=None)
             st.plotly_chart(fig, use_container_width=True)
+    card_note(
+        "How procurement can use this view",
+        "Use the regional and exposure-factor charts to decide where to deepen due diligence. For suppliers with higher exposure, confirm alternate routes, contingency stock, backup suppliers, lead times and recovery plans. A high risk score does not automatically mean poor supplier performance.",
+        "blue",
+    )
     section_header("Risk register")
     if len(data):
         cols = ["supplier_id", "supplier_name", "country", "category", "risk_score", "risk_level"] + list(risk_factors.values())
@@ -980,6 +1111,11 @@ elif page == "Sustainable sourcing":
                            "carbon_kg_per_tonne", "ethical_labour_verified", "food_safety_verified",
                            "certifications"]], use_container_width=True, hide_index=True)
         export_controls(data, "fresh_supply_sustainable_sourcing.xlsx")
+    card_note(
+        "How to use these indicators",
+        "Use the view to identify suppliers worth further sustainability review and compare carbon-intensity trade-offs. Before making an ESG claim or awarding business, request current emissions methodology, audit records, certificate scope and supporting evidence.",
+        "blue",
+    )
     st.caption("All ESG, certification and emissions indicators are synthetic. They are not audited or independently verified.")
 
 elif page == "Data quality & imports":
@@ -992,6 +1128,20 @@ elif page == "Data quality & imports":
     b.metric("Columns", len(data.columns))
     c.metric("Missing cells", int(missing.sum()))
     d.metric("Duplicate IDs", duplicate_ids)
+    section_header("What is in the supplier universe", "The expanded demo data includes six supplier profiles. Their strengths and weaknesses differ, so buyers can explore real trade-offs in the model.")
+    left_mix, right_mix = st.columns(2)
+    with left_mix:
+        profile_mix = data["supplier_profile"].value_counts().rename_axis("Supplier profile").reset_index(name="Suppliers")
+        profile_fig = px.bar(profile_mix, x="Suppliers", y="Supplier profile", orientation="h", color="Suppliers",
+                             color_continuous_scale=["#cfe4d5", "#176b4b"])
+        profile_fig.update_layout(**PLOT_LAYOUT, height=320, coloraxis_showscale=False, yaxis_title=None)
+        st.plotly_chart(profile_fig, use_container_width=True)
+    with right_mix:
+        category_mix = data["category"].value_counts().rename_axis("Category").reset_index(name="Suppliers")
+        category_fig = px.bar(category_mix, x="Suppliers", y="Category", orientation="h", color="Suppliers",
+                              color_continuous_scale=["#cfe4d5", "#176b4b"])
+        category_fig.update_layout(**PLOT_LAYOUT, height=320, coloraxis_showscale=False, yaxis_title=None)
+        st.plotly_chart(category_fig, use_container_width=True)
     section_header("Data completeness by field")
     completeness = pd.DataFrame({"Field": data.columns, "Completeness": [100 * (1 - data[c].isna().mean()) for c in data.columns]})
     fig = px.bar(completeness.sort_values("Completeness"), x="Completeness", y="Field", orientation="h",

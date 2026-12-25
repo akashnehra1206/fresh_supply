@@ -1,6 +1,8 @@
 # Fresh Supply | Procurement Intelligence Platform
 
-Fresh Supply is an academic procurement decision-support prototype for exploring supplier capability, sourcing concentration, sustainability indicators and illustrative supply-chain risk scenarios.
+Fresh Supply is an academic procurement decision-support prototype built around a practical buyer question: **which supplier should we investigate for this order, and what must we verify before selecting them?**
+
+It is designed to help a procurement team move from a broad supplier universe to a comparable shortlist, check commercial and operational fit, understand exposure, and keep a record of the evidence and checks behind a sourcing decision. It supports screening and discussion; it does not replace an RFQ, supplier audit, negotiation or approval process.
 
 ## Prototype workspaces
 
@@ -16,9 +18,43 @@ The Streamlit application is organised into seven focused workspaces:
 
 Related tools are grouped under each workspace so the prototype remains focused and easy to demonstrate.
 
+## How the prototype creates procurement value
+
+Fresh Supply is intended to support five practical jobs:
+
+1. **Screen a broad supplier universe.** Apply one six-dimension scorecard and buyer-defined gates to create a consistent starting shortlist.
+2. **Check buying fit before outreach.** Review synthetic indicative price, minimum order, monthly capacity, lead time, delivery and cold-chain indicators. This helps identify questions to resolve with suppliers before an RFQ or negotiation.
+3. **Protect fresh-produce availability.** Use buyer-entered demand, shelf-life and transit assumptions to test whether a supplier's modelled delay could leave enough freshness buffer.
+4. **Prepare for disruption.** Use the separate risk layer and watchlist to identify suppliers that deserve continuity review and possible backup qualification.
+5. **Explain and document a decision.** Use AI to explain evidence and trade-offs, then export a shortlist/decision pack and complete the required human checks.
+
+### Recommended buyer workflow
+
+1. Start with **Executive Dashboard** to understand supplier coverage, performance and exposure.
+2. Open **Supplier Evaluation** and use the weighted scorecard to set priorities. Keep the weights at 100%.
+3. Open **Smart Sourcing**, select a product, then apply quality, delivery, risk and optional commercial constraints.
+4. Compare the best candidates and inspect their supplier profiles.
+5. For perishable products, use **Perishability planner** to test shelf-life and transit assumptions.
+6. Review the risk and sustainability indicators, ask the AI Advisor to explain trade-offs, and export the decision pack.
+7. Before a real award, obtain current quotations and verify capacity, delivery commitments, certificates, food safety, traceability, cold-chain arrangements and contract terms.
+
+### Expanded synthetic supplier universe
+
+The application generates **600 reproducible fictional supplier records** across 6 regions, 6 product categories, 24 product types and 6 supplier profiles. The combinations provide wider comparisons across different sourcing contexts. The data includes:
+
+- Supplier performance: quality, delivery, financial stability, price competitiveness, sustainability and certification scores.
+- Commercial fit: illustrative USD/kg price, minimum order quantity, monthly capacity and payment terms.
+- Operating fit: lead time, on-time indicator, order fill rate, rejection rate, average delay and contract flexibility.
+- Freshness and evidence: cold-chain and traceability indicators, food-safety and ethical-labour flags.
+- Risk and sustainability: separate geopolitical, climate, currency, regulatory and logistics exposures, plus carbon intensity.
+
+The supplier profiles create trade-offs, such as service leaders, cost-efficient suppliers, quality specialists, sustainable producers, growing suppliers and higher-exposure suppliers. The data is deterministic for repeatable demonstrations.
+
+The indicative prices are product-level synthetic reference values, not live market quotations or landed costs. Capacity, service, delay, certifications, compliance, carbon and risk values are also synthetic. The app does not measure actual procurement savings, service improvements or ROI because no real transaction or outcome history is available.
+
 ## Data and decision integrity
 
-All records and attributes in the bundled dataset are synthetic and generated for demonstration. Supplier names, scores, delivery metrics, carbon values, certificates and risk indicators are not real supplier disclosures, audited ESG information, live geopolitical intelligence or verified industry statistics.
+All records and attributes are synthetic and generated for demonstration. When the bundled CSV is an older, smaller version, the app generates the 600-record dataset in memory using a fixed seed. Supplier names, scores, indicative prices, capacity, delivery metrics, carbon values, certificates and risk indicators are not real supplier disclosures, audited ESG information, live geopolitical intelligence or verified industry statistics.
 
 The scorecard has six dimensions:
 1. Quality

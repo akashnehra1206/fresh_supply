@@ -22,6 +22,9 @@ Rules:
 - A listed certification or positive indicator is not proof of current validity or independent verification.
 - Distinguish data facts, model outputs and assumptions. Do not call a scenario a forecast.
 - Give direct, decision-oriented answers. Name supplier IDs with supplier names. Explain the evidence, the trade-offs and what should be checked before a real award.
+- Connect analysis to a practical buyer action: whether to request an RFQ, compare alternatives, confirm capacity, validate cold-chain and traceability controls, or open a continuity review.
+- When commercial estimates are present, distinguish synthetic indicative prices, minimum order, monthly capacity and lead time from live supplier commitments.
+- Explain the business purpose of a metric in plain language. Do not report a score without explaining what decision it can support.
 - If the supplied data cannot answer a question, say exactly what is missing rather than guessing.
 - Never claim to have accessed live supplier systems, current market prices, weather, geopolitics or external sources.
 
@@ -91,7 +94,11 @@ def build_supplier_context(
     evidence_cols = [
         "supplier_id", "supplier_name", "rank", "country", "region", "category", "product",
         "composite_score", *dimension_cols, "risk_score", "risk_level",
-        "on_time_delivery_pct", "rejection_rate_pct", "avg_delay_days",
+        "supplier_profile", "estimated_unit_price_usd_per_kg",
+        "minimum_order_tonnes", "monthly_capacity_tonnes", "lead_time_days",
+        "on_time_delivery_pct", "order_fill_rate_pct", "rejection_rate_pct",
+        "avg_delay_days", "cold_chain_score", "traceability_score",
+        "payment_terms_days", "contract_flexibility_score",
         "carbon_kg_per_tonne", "ethical_labour_verified",
         "food_safety_verified", "certifications",
     ]
@@ -191,7 +198,7 @@ ADVISOR_TOOLS = [
     {
         "type": "function",
         "name": "search_suppliers",
-        "description": "Search and rank suppliers from the local Fresh Supply dataset using category, product and buyer eligibility gates. This is read-only.",
+        "description": "Search and rank suppliers from the local Fresh Supply dataset using product, performance, risk, monthly volume, indicative price and cold-chain eligibility gates. This is read-only.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -200,6 +207,9 @@ ADVISOR_TOOLS = [
                 "maximum_risk_score": {"type": "number", "minimum": 0, "maximum": 100},
                 "minimum_quality_score": {"type": "number", "minimum": 0, "maximum": 100},
                 "minimum_delivery_score": {"type": "number", "minimum": 0, "maximum": 100},
+                "required_monthly_volume_tonnes": {"type": "number", "minimum": 0},
+                "maximum_unit_price_usd_per_kg": {"type": "number", "exclusiveMinimum": 0},
+                "minimum_cold_chain_score": {"type": "number", "minimum": 0, "maximum": 100},
                 "top_n": {"type": "integer", "minimum": 1, "maximum": 10},
             },
             "required": ["category"],
@@ -288,12 +298,26 @@ def execute_advisor_tool(name: str, arguments: dict[str, Any], data: pd.DataFram
                 min_quality=float(args.get("minimum_quality_score", 0)),
                 min_delivery=float(args.get("minimum_delivery_score", 0)),
                 top_n=min(10, max(1, int(args.get("top_n", 5)))),
+                required_monthly_volume_tonnes=(
+                    float(args["required_monthly_volume_tonnes"])
+                    if args.get("required_monthly_volume_tonnes") is not None else None
+                ),
+                max_unit_price_usd_per_kg=(
+                    float(args["maximum_unit_price_usd_per_kg"])
+                    if args.get("maximum_unit_price_usd_per_kg") is not None else None
+                ),
+                min_cold_chain_score=(
+                    float(args["minimum_cold_chain_score"])
+                    if args.get("minimum_cold_chain_score") is not None else None
+                ),
             )
             cols = [
-                "supplier_id", "supplier_name", "country", "category", "product",
+                "supplier_id", "supplier_name", "supplier_profile", "country", "category", "product",
                 "composite_score", "quality_score", "delivery_score",
-                "price_competitiveness", "sustainability_score", "risk_score",
-                "risk_level", "on_time_delivery_pct", "avg_delay_days",
+                "price_competitiveness", "estimated_unit_price_usd_per_kg",
+                "minimum_order_tonnes", "monthly_capacity_tonnes", "lead_time_days",
+                "cold_chain_score", "traceability_score", "sustainability_score",
+                "risk_score", "risk_level", "on_time_delivery_pct", "avg_delay_days",
                 "food_safety_verified", "ethical_labour_verified", "selection_notes",
             ]
             return {
@@ -323,10 +347,12 @@ def execute_advisor_tool(name: str, arguments: dict[str, Any], data: pd.DataFram
                 return {"error": f"Supplier IDs not found: {', '.join(missing)}"}
             cols = [
                 "supplier_id", "supplier_name", "country", "category", "product",
-                "composite_score", "quality_score", "delivery_score",
-                "financial_stability", "price_competitiveness", "sustainability_score",
+                "supplier_profile", "composite_score", "quality_score", "delivery_score",
+                "financial_stability", "price_competitiveness", "estimated_unit_price_usd_per_kg",
+                "minimum_order_tonnes", "monthly_capacity_tonnes", "lead_time_days",
+                "cold_chain_score", "traceability_score", "sustainability_score",
                 "certification_score", "risk_score", "risk_level",
-                "on_time_delivery_pct", "avg_delay_days", "certifications",
+                "on_time_delivery_pct", "order_fill_rate_pct", "avg_delay_days", "certifications",
             ]
             return {"suppliers": subset[[c for c in cols if c in subset]].to_dict(orient="records")}
 
