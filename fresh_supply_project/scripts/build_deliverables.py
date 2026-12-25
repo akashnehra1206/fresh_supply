@@ -550,6 +550,12 @@ def build_pptx(frame):
 
 if __name__ == "__main__":
     data = supplier_data()
+    data_dir = ROOT / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    data.to_csv(data_dir / "suppliers.csv", index=False)
     build_docx(data)
     build_pptx(data)
-    print(f"Created {DOCX_PATH.name} and {PPTX_PATH.name} using {len(data)} balanced synthetic suppliers.")
+    print(
+        f"Created suppliers.csv, {DOCX_PATH.name} and {PPTX_PATH.name} "
+        f"using {len(data)} balanced synthetic suppliers."
+    )
