@@ -919,11 +919,8 @@ elif page == "Disruption monitor":
                 "the separate synthetic supplier-risk indicators.",
                 "blue",
             )
-    except Exception as exc:
-        st.warning(
-            "The external news service could not be reached just now. Your supplier risk dashboard and watchlist still work. "
-            f"Technical detail: {exc}"
-        )
+    except Exception:
+        st.warning("The external news service could not be reached just now. Try refreshing later. Your supplier risk dashboard and watchlist still work.")
     st.caption(
         "News coverage is supplied by the GDELT Project (https://www.gdeltproject.org/). "
         "Headlines may be duplicated, delayed, incomplete or unrelated to a specific supplier. Verify with the publisher and supplier."
@@ -1179,7 +1176,7 @@ elif page == "Sustainable sourcing":
         "Rank suppliers by environmental and ethical performance.",
         "Use a clear ESG score to compare suppliers, then inspect the evidence indicators behind each result.",
     )
-    data = filtered_suppliers(scored, "esg")
+    data = scored.copy()
     scope1, scope2 = st.columns(2)
     category_options = ["All categories"] + CATEGORIES
     region_options = ["All regions"] + list(REGIONS)
@@ -1189,6 +1186,8 @@ elif page == "Sustainable sourcing":
         data = data[data["category"].eq(category_choice)]
     if region_choice != "All regions":
         data = data[data["region"].eq(region_choice)]
+    if category_choice == "All categories":
+        st.caption("For the fairest carbon comparison, select one category. Different products can have very different emissions baselines.")
 
     controls1, controls2, controls3 = st.columns(3)
     environment_weight = controls1.slider(
