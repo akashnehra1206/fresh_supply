@@ -92,10 +92,13 @@ def build_supplier_context(
     ]
     existing = [c for c in evidence_cols if c in frame.columns]
 
-    top = focus.sort_values(["composite_score", "supplier_id"], ascending=[False, True]).head(12)
+    ordered_focus = focus.sort_values(["composite_score", "supplier_id"], ascending=[False, True])
+    top = ordered_focus.head(12)
     high_risk = focus[focus["risk_level"].eq("High")].sort_values("risk_score", ascending=False).head(8)
+    # Category/product slices are small enough to include in full, avoiding incomplete shortlists.
+    scoped_evidence = ordered_focus if len(ordered_focus) <= 30 else pd.concat([top, high_risk])
     # Keep records unique and include user-named suppliers plus shortlist and highest-risk examples.
-    records = pd.concat([named, top, high_risk]).drop_duplicates("supplier_id")
+    records = pd.concat([named, scoped_evidence]).drop_duplicates("supplier_id")
     records = records[existing].to_dict(orient="records")
 
     category_summary = (
