@@ -23,7 +23,7 @@ from src.decision_engine import assess_perishability, build_award_pack, build_ri
 from src.document_intelligence import build_document_context, extract_document_text
 from src.esg_engine import rank_sustainable_suppliers
 from src.disruption_monitor import fetch_disruption_articles
-from src.predictive_risk import build_predictive_risk_demo
+from src.predictive_risk import build_predictive_risk_demo, load_phase3_validation_history
 from src.live_intelligence import (
     build_alert_register,
     enrich_weather_with_suppliers,
@@ -45,7 +45,7 @@ def cached_weather_signals(countries: tuple[str, ...]) -> pd.DataFrame:
 
 @st.cache_data(show_spinner=False)
 def cached_predictive_risk_demo() -> dict[str, Any]:
-    return build_predictive_risk_demo()
+    return build_predictive_risk_demo(history=load_phase3_validation_history())
 
 st.set_page_config(
     page_title="Fresh Supply | Procurement Intelligence",
