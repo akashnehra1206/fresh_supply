@@ -24,3 +24,170 @@ def test_weights_must_total_100():
     bad["quality_score"] = 20
     with pytest.raises(ValueError):
         validate_weights(bad)
+
+
+def test_ai_context_contains_synthetic_data_notice_and_current_weights():
+    import json
+    from src.ai_advisor import build_supplier_context
+
+    df = calculate_scores(generate_suppliers(24, 42), DEFAULT_WEIGHTS)
+    context = json.loads(build_supplier_context(df, DEFAULT_WEIGHTS, "Balanced", "Which are the best suppliers?"))
+    assert "synthetic" in context["data_notice"].lower()
+    assert context["weights_percent"] == DEFAULT_WEIGHTS
+    assert context["supplier_count_in_scope"] == 24
+    assert context["supplier_evidence"]
+
+
+def test_ai_context_filters_requested_category():
+    import json
+    from src.ai_advisor import build_supplier_context
+
+    df = calculate_scores(generate_suppliers(36, 42), DEFAULT_WEIGHTS)
+    context = json.loads(build_supplier_context(df, DEFAULT_WEIGHTS, "Balanced", "Recommend suppliers for vegetables"))
+    assert context["scope"] == "category: Vegetables"
+    assert context["supplier_count_in_scope"] == int((df["category"] == "Vegetables").sum())
+    assert len(context["supplier_evidence"]) == context["supplier_count_in_scope"]
+    assert all(row["category"] == "Vegetables" for row in context["supplier_evidence"])
+
+def test_ai_context_matches_singular_product_names():
+    import json
+    from src.ai_advisor import build_supplier_context
+
+    df = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
+    context = json.loads(build_supplier_context(df, DEFAULT_WEIGHTS, "Balanced", "Find tomato suppliers"))
+    assert context["scope"] == "product: Tomatoes"
+    assert context["supplier_count_in_scope"] == int((df["product"] == "Tomatoes").sum())
+    assert len(context["supplier_evidence"]) == context["supplier_count_in_scope"]
+    assert all(row["product"] == "Tomatoes" for row in context["supplier_evidence"])
+
+
+def test_sourcing_shortlist_respects_buyer_gates():
+    from src.decision_engine import recommend_suppliers
+
+    df = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
+    shortlist, summary = recommend_suppliers(
+        df,
+        category="Vegetables",
+        risk_ceiling=100,
+        min_quality=0,
+        min_delivery=0,
+        top_n=5,
+    )
+    assert len(shortlist) == 5
+    assert summary["eligible_count"] == int((df["category"] == "Vegetables").sum())
+    assert shortlist["composite_score"].is_monotonic_decreasing
+
+
+def test_sourcing_shortlist_can_require_compliance_indicators():
+    from src.decision_engine import recommend_suppliers
+
+    df = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
+    shortlist, _ = recommend_suppliers(
+        df,
+        category="Vegetables",
+        risk_ceiling=100,
+        require_food_safety=True,
+        require_ethical_labour=True,
+        top_n=20,
+    )
+    assert (shortlist["food_safety_verified"] == 1).all()
+    assert (shortlist["ethical_labour_verified"] == 1).all()
+
+
+def test_perishability_assessment_uses_explicit_planning_inputs():
+    from src.decision_engine import assess_perishability
+
+    df = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
+    result = assess_perishability(df, "Vegetables", "Tomatoes", 500, 30, 1, 4)
+    assert len(result) > 0
+    assert (result["expected_arrival_days"] == 1 + result["avg_delay_days"]).all()
+    assert (result["freshness_buffer_days"] == result["remaining_shelf_life_at_receipt_days"] - 4).all()
+    assert set(result["freshness_status"]).issubset({"Viable", "Tight", "Infeasible"})
+
+
+def test_risk_watchlist_flags_low_service_and_exposure():
+    from src.decision_engine import build_risk_watchlist
+
+    df = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
+    watch = build_risk_watchlist(df, risk_threshold=0, min_on_time_pct=100, max_avg_delay_days=0)
+    assert len(watch) == len(df)
+    assert watch["review_flags"].str.len().gt(0).all()
+
+
+def test_award_pack_never_authorises_an_award():
+    from src.decision_engine import build_award_pack, recommend_suppliers
+
+    df = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
+    shortlist, summary = recommend_suppliers(df, "Vegetables", risk_ceiling=100, top_n=3)
+    pack = build_award_pack(shortlist, summary)
+    assert pack["award_authorised"] is False
+    assert len(pack["recommended_supplier_ids"]) == 3
+    assert pack["required_human_checks"]
+
+
+def test_document_extraction_reads_plain_text_locally():
+    from src.document_intelligence import build_document_context, extract_document_text
+    import json
+
+    text, metadata = extract_document_text("supplier_notes.txt", b"Supplier: Example Foods\\nCertificate expiry: 2027-01-01")
+    payload = json.loads(build_document_context("supplier_notes.txt", text, metadata))
+    assert "Example Foods" in payload["extracted_text"]
+    assert "untrusted" in payload["handling"].lower()
+
+
+def test_gemini_tool_supplier_search_is_read_only_and_bounded():
+    from src.ai_advisor import execute_advisor_tool
+
+    df = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
+    result = execute_advisor_tool(
+        "search_suppliers",
+        {"category": "Vegetables", "product": "Tomatoes", "top_n": 3},
+        df,
+    )
+    assert result["eligible_count"] >= len(result["suppliers"])
+    assert len(result["suppliers"]) <= 3
+    assert all(row["product"] == "Tomatoes" for row in result["suppliers"])
+    assert "Synthetic" in result["data_notice"]
+
+
+def test_gemini_tool_comparison_rejects_unknown_supplier_ids():
+    from src.ai_advisor import execute_advisor_tool
+
+    df = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
+    result = execute_advisor_tool(
+        "compare_suppliers",
+        {"supplier_ids": ["SUP-001", "SUP-999"]},
+        df,
+    )
+    assert "error" in result
+    assert "SUP-999" in result["error"]
+
+
+def test_gemini_tool_runner_only_allows_declared_tools():
+    from src.ai_advisor import execute_advisor_tool
+
+    df = calculate_scores(generate_suppliers(24, 42), DEFAULT_WEIGHTS)
+    result = execute_advisor_tool("delete_supplier", {"supplier_id": "SUP-001"}, df)
+    assert result == {"error": "Tool is not allowlisted."}
+
+
+def test_gemini_tool_can_run_perishability_sensitivity():
+    from src.ai_advisor import execute_advisor_tool
+
+    df = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
+    result = execute_advisor_tool(
+        "assess_perishability",
+        {
+            "category": "Vegetables",
+            "product": "Tomatoes",
+            "daily_demand_units": 250,
+            "shelf_life_days_at_dispatch": 12,
+            "transit_days": 2,
+            "target_cover_days": 4,
+            "top_n": 5,
+        },
+        df,
+    )
+    assert result["supplier_assessments"]
+    assert result["assumptions"]["daily_demand_units"] == 250
+    assert "not a demand forecast" in result["method"]
