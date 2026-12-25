@@ -1300,7 +1300,7 @@ elif page == "Predictive risk lab":
     display_columns = [
         "supplier_id", "supplier_name", "country", "product", "financial_stability",
         "on_time_delivery_pct", "avg_delay_days", "risk_score",
-        "deterioration_probability_90d", "risk_band",
+        "deterioration_probability_pct", "risk_band",
     ]
     view = predictions[display_columns].copy()
     view = view.rename(columns={
@@ -1319,8 +1319,8 @@ elif page == "Predictive risk lab":
         hide_index=True,
         height=450,
         column_config={
-            "90-day deterioration probability": st.column_config.ProgressColumn(
-                "90-day deterioration probability", min_value=0, max_value=1, format="%.1%%"
+            "deterioration_probability_pct": st.column_config.ProgressColumn(
+                "90-day deterioration probability", min_value=0, max_value=100, format="%.1f%%"
             ),
             "Financial stability": st.column_config.NumberColumn(format="%.1f"),
             "On-time (%)": st.column_config.NumberColumn(format="%.1f"),
@@ -1331,6 +1331,12 @@ elif page == "Predictive risk lab":
         "Download synthetic risk outlook",
         data=predictions.to_csv(index=False).encode("utf-8"),
         file_name="fresh_supply_phase3_synthetic_risk_outlook.csv",
+        mime="text/csv",
+    )
+    st.download_button(
+        "Download separate Phase 3 validation history",
+        data=demo["history"].to_csv(index=False).encode("utf-8"),
+        file_name="fresh_supply_phase3_validation_history.csv",
         mime="text/csv",
     )
 
