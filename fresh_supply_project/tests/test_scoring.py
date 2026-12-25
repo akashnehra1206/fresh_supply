@@ -46,6 +46,7 @@ def test_ai_context_filters_requested_category():
     context = json.loads(build_supplier_context(df, DEFAULT_WEIGHTS, "Balanced", "Recommend suppliers for vegetables"))
     assert context["scope"] == "category: Vegetables"
     assert context["supplier_count_in_scope"] == int((df["category"] == "Vegetables").sum())
+    assert len(context["supplier_evidence"]) == context["supplier_count_in_scope"]
     assert all(row["category"] == "Vegetables" for row in context["supplier_evidence"])
 
 def test_ai_context_matches_singular_product_names():
@@ -56,4 +57,5 @@ def test_ai_context_matches_singular_product_names():
     context = json.loads(build_supplier_context(df, DEFAULT_WEIGHTS, "Balanced", "Find tomato suppliers"))
     assert context["scope"] == "product: Tomatoes"
     assert context["supplier_count_in_scope"] == int((df["product"] == "Tomatoes").sum())
+    assert len(context["supplier_evidence"]) == context["supplier_count_in_scope"]
     assert all(row["product"] == "Tomatoes" for row in context["supplier_evidence"])
