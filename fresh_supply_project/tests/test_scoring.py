@@ -13,6 +13,32 @@ def test_dataset_has_120_suppliers_and_all_categories_regions():
     assert df["region"].nunique() == 6
     assert df["supplier_id"].is_unique
 
+def test_default_dataset_has_600_suppliers_and_practical_procurement_fields():
+    df = generate_suppliers()
+    assert len(df) == 600
+    assert df["supplier_id"].is_unique
+    assert df["category"].nunique() == 6
+    assert df["region"].nunique() == 6
+    assert df["supplier_profile"].nunique() >= 5
+    required = {
+        "estimated_unit_price_usd_per_kg", "minimum_order_tonnes",
+        "monthly_capacity_tonnes", "lead_time_days", "cold_chain_score",
+        "traceability_score", "payment_terms_days",
+    }
+    assert required.issubset(df.columns)
+    assert df["estimated_unit_price_usd_per_kg"].gt(0).all()
+    assert df["monthly_capacity_tonnes"].ge(df["minimum_order_tonnes"]).all()
+    assert df["lead_time_days"].between(1, 45).all()
+
+
+def test_synthetic_dataset_is_reproducible_and_has_realistic_tradeoffs():
+    first = generate_suppliers(600, 42)
+    second = generate_suppliers(600, 42)
+    pd.testing.assert_frame_equal(first, second)
+    assert first["quality_score"].std() > 8
+    assert first["risk_score"].std() > 8
+    assert first["estimated_unit_price_usd_per_kg"].std() > 0
+
 def test_scores_are_between_zero_and_100():
     df = generate_suppliers()
     ranked = calculate_scores(df, DEFAULT_WEIGHTS)
