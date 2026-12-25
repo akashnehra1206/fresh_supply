@@ -635,14 +635,14 @@ elif page == "Data quality & imports":
                 st.error("Missing required columns: " + ", ".join(missing_columns))
             else:
                 numeric = list(DEFAULT_WEIGHTS)
-                invalid = {col: int(pd.to_numeric(candidate[col], errors="coerce").isna().sum()) for col in numeric}
+                candidate[numeric] = candidate[numeric].apply(pd.to_numeric, errors="coerce")
+                invalid = {col: int(candidate[col].isna().sum()) for col in numeric}
                 invalid = {key: value for key, value in invalid.items() if value}
                 if invalid:
                     st.error(f"Non-numeric or blank score values: {invalid}")
-                elif candidate[numeric].apply(lambda col: ~col.between(0,100)).any().any():
+                elif candidate[numeric].apply(lambda col: ~col.between(0, 100)).any().any():
                     st.error("Score dimensions must be between 0 and 100.")
                 else:
-                    candidate[numeric] = candidate[numeric].apply(pd.to_numeric)
                     st.success(f"Validation passed for {len(candidate):,} rows. Uploaded file is preview-only and has not replaced the active dataset.")
                     st.dataframe(candidate.head(20), use_container_width=True, hide_index=True)
                     st.download_button("Download validated preview", candidate.to_csv(index=False).encode("utf-8"), "validated_supplier_preview.csv", "text/csv")
