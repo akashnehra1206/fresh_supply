@@ -36,3 +36,6 @@ traceability_score,Synthetic traceability indicator,0-100
 payment_terms_days,Illustrative payment terms,Days
 contract_flexibility_score,Synthetic contract flexibility indicator,0-100
 supplier_profile,Synthetic supplier archetype used to create trade-offs,Category
+certifications,Synthetic example certification names supplied in a semicolon-separated list,Text
+composite_score,Derived weighted supplier score using the active six scorecard weights,0-100
+rank,Derived position based on composite score for the active scoring configuration,1-N
