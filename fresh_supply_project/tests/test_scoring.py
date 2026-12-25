@@ -217,3 +217,44 @@ def test_gemini_tool_can_run_perishability_sensitivity():
     assert result["supplier_assessments"]
     assert result["assumptions"]["daily_demand_units"] == 250
     assert "not a demand forecast" in result["method"]
+
+
+def test_commercial_sourcing_gates_respect_volume_price_and_cold_chain():
+    from src.decision_engine import recommend_suppliers
+
+    df = calculate_scores(generate_suppliers(600, 42), DEFAULT_WEIGHTS)
+    candidate = df[df["category"] == "Vegetables"].iloc[0]
+    shortlist, summary = recommend_suppliers(
+        df,
+        category="Vegetables",
+        product=str(candidate["product"]),
+        risk_ceiling=100,
+        min_quality=0,
+        min_delivery=0,
+        required_monthly_volume_tonnes=float(candidate["monthly_capacity_tonnes"]),
+        max_unit_price_usd_per_kg=float(candidate["estimated_unit_price_usd_per_kg"]),
+        min_cold_chain_score=float(candidate["cold_chain_score"]),
+        top_n=20,
+    )
+    assert candidate["supplier_id"] in set(shortlist["supplier_id"])
+    assert summary["criteria"]["required_monthly_volume_tonnes"] == float(candidate["monthly_capacity_tonnes"])
+    assert (shortlist["monthly_capacity_tonnes"] >= candidate["monthly_capacity_tonnes"]).all()
+    assert (shortlist["minimum_order_tonnes"] <= candidate["monthly_capacity_tonnes"]).all()
+    assert (shortlist["estimated_unit_price_usd_per_kg"] <= candidate["estimated_unit_price_usd_per_kg"]).all()
+    assert (shortlist["cold_chain_score"] >= candidate["cold_chain_score"]).all()
+
+
+def test_commercial_gates_can_exclude_all_infeasible_suppliers():
+    from src.decision_engine import recommend_suppliers
+
+    df = calculate_scores(generate_suppliers(600, 42), DEFAULT_WEIGHTS)
+    shortlist, summary = recommend_suppliers(
+        df,
+        category="Vegetables",
+        required_monthly_volume_tonnes=1_000_000,
+        risk_ceiling=100,
+        min_quality=0,
+        min_delivery=0,
+    )
+    assert shortlist.empty
+    assert summary["eligible_count"] == 0
