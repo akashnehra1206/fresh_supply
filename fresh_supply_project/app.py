@@ -98,6 +98,14 @@ st.markdown(
       div[data-testid="stDownloadButton"] button { border-radius:10px; }
       .section-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:1rem 0 .55rem; }
       .section-head span { color:#718078; font-size:.8rem; }
+      [data-testid="stExpander"] { background:rgba(255,255,255,.78); border:1px solid #e3ebe4; border-radius:13px; }
+      [data-testid="stSidebar"] [data-testid="stRadio"] label { margin:.12rem 0; }
+      [data-testid="stSidebar"] [data-testid="stSelectbox"] label { color:#c9ddd0 !important; font-size:.78rem; }
+      .quick-step { height:100%; padding:14px 15px; background:#fff; border:1px solid #e3ebe4; border-radius:13px; }
+      .quick-step .step-no { color:#39835c; font-size:.7rem; font-weight:800; letter-spacing:.1em; text-transform:uppercase; }
+      .quick-step strong { display:block; color:#1d5139; margin:.22rem 0; font-size:.92rem; }
+      .quick-step p { color:#66766d; font-size:.8rem; line-height:1.45; margin:0; }
+      .prototype-note { padding:9px 13px; margin:.35rem 0 1rem; border:1px solid #dce9df; border-radius:10px; background:#edf5ef; color:#42634f; font-size:.78rem; }
       @media (max-width: 700px) { .hero {padding:20px;} .hero-title {font-size:1.55rem;} }
     </style>
     """,
@@ -149,6 +157,14 @@ def section_header(title: str, description: str | None = None) -> None:
     st.markdown(f"## {title}")
     if description:
         st.caption(description)
+
+
+def quick_step(number: str, title: str, description: str) -> None:
+    st.markdown(
+        f'<div class="quick-step"><div class="step-no">{number}</div>'
+        f'<strong>{title}</strong><p>{description}</p></div>',
+        unsafe_allow_html=True,
+    )
 
 
 def hero(kicker: str, title: str, copy: str) -> None:
@@ -222,9 +238,9 @@ def supplier_view(frame: pd.DataFrame) -> pd.DataFrame:
 
 def filtered_suppliers(frame: pd.DataFrame, key: str) -> pd.DataFrame:
     c1, c2, c3 = st.columns([1, 1, 1])
-    cats = c1.multiselect("Category", CATEGORIES, default=CATEGORIES, key=f"{key}_cat")
-    regions = c2.multiselect("Region", list(REGIONS), default=list(REGIONS), key=f"{key}_reg")
-    risks = c3.multiselect("Risk level", ["Low", "Medium", "High"], default=["Low", "Medium", "High"], key=f"{key}_risk")
+    cats = c1.multiselect("Supplier category", CATEGORIES, default=CATEGORIES, key=f"{key}_cat", help="Choose the produce category you want to source.")
+    regions = c2.multiselect("Sourcing region", list(REGIONS), default=list(REGIONS), key=f"{key}_reg", help="Limit the view to selected supplier regions.")
+    risks = c3.multiselect("Risk band", ["Low", "Medium", "High"], default=["Low", "Medium", "High"], key=f"{key}_risk", help="Risk is an exposure indicator, separate from the supplier performance score.")
     return frame[
         frame["category"].isin(cats)
         & frame["region"].isin(regions)
@@ -303,13 +319,13 @@ st.sidebar.markdown(
 )
 st.sidebar.markdown("**WORKSPACES**")
 workspace_routes = {
-    "Executive Dashboard": ["Executive cockpit"],
-    "AI Procurement Advisor": ["AI Procurement Advisor", "Document intelligence"],
-    "Supplier Evaluation": ["Supplier directory", "Supplier 360°", "Smart scorecard", "Supplier comparison"],
-    "Smart Sourcing": ["Smart sourcing studio", "Perishability planner"],
-    "Risk Intelligence": ["Risk watchlist", "Risk intelligence", "Scenario simulator"],
-    "Sustainable Sourcing": ["Sustainable sourcing"],
-    "Data & Reports": ["Data quality & imports", "Reports centre"],
+    "01  Executive Dashboard": ["Executive cockpit"],
+    "02  AI Procurement Advisor": ["AI Procurement Advisor", "Document intelligence"],
+    "03  Supplier Evaluation": ["Supplier directory", "Supplier 360°", "Smart scorecard", "Supplier comparison"],
+    "04  Smart Sourcing": ["Smart sourcing studio", "Perishability planner"],
+    "05  Risk Intelligence": ["Risk watchlist", "Risk intelligence", "Scenario simulator"],
+    "06  Sustainable Sourcing": ["Sustainable sourcing"],
+    "07  Data & Reports": ["Data quality & imports", "Reports centre"],
 }
 workspace = st.sidebar.radio(
     "Navigate",
@@ -320,32 +336,48 @@ views = workspace_routes[workspace]
 if len(views) == 1:
     page = views[0]
 else:
-    page = st.sidebar.selectbox("View", views, label_visibility="visible")
+    page = st.sidebar.selectbox("Choose a view", views, label_visibility="visible")
 st.sidebar.divider()
 st.sidebar.markdown("**CURRENT MODEL**")
-st.sidebar.metric("Supplier universe", f"{len(raw):,}")
+st.sidebar.metric("Suppliers in demo", f"{len(raw):,}")
 st.sidebar.caption(f"{raw['region'].nunique()} regions · {raw['category'].nunique()} categories")
 st.sidebar.caption(f"Scoring profile: {st.session_state.scenario}")
 st.sidebar.divider()
-st.sidebar.caption("Academic prototype · Synthetic data · 7 workspaces")
+st.sidebar.caption("Academic prototype · Synthetic data")
 st.sidebar.caption("No live supplier, ESG or geopolitical feeds are connected.")
 
 # Global header and persistent filter context
 st.markdown('<div class="eyebrow">PROCUREMENT DECISION SUPPORT / FRESH PRODUCE</div>', unsafe_allow_html=True)
+st.markdown(
+    '<div class="prototype-note"><strong>DEMO ENVIRONMENT</strong> &nbsp; This prototype uses fictional supplier records and illustrative indicators. Scores help explain the model; they are not verified supplier facts or purchasing approval.</div>',
+    unsafe_allow_html=True,
+)
+with st.expander("Quick guide: how to use Fresh Supply", expanded=page == "Executive cockpit"):
+    guide1, guide2, guide3, guide4 = st.columns(4)
+    with guide1:
+        quick_step("01 · Understand", "Review the dashboard", "See supplier coverage, overall scores and the portfolio risk mix.")
+    with guide2:
+        quick_step("02 · Set priorities", "Adjust the scorecard", "Choose what matters most. The six weights must add up to 100%.")
+    with guide3:
+        quick_step("03 · Make a shortlist", "Evaluate and source", "Compare suppliers, set buying requirements and review the shortlist.")
+    with guide4:
+        quick_step("04 · Check before action", "Review risk and evidence", "Check sustainability, assumptions and required due diligence. Use AI to explain the evidence.")
+    st.caption("Overall supplier score measures performance across six weighted dimensions. Risk is a separate view of possible exposure, not a seventh scorecard dimension.")
 
 if page == "Executive cockpit":
-    hero("Executive cockpit · portfolio view", "Make every sourcing decision count.", "A single view of supplier capability, operational exposure and sourcing priorities. Move from portfolio signals to supplier-level action.")
+    hero("Start here · executive dashboard", "Understand your supplier portfolio.", "A simple overview of supplier performance, potential exposure and sourcing options. Use the workspaces on the left to move from an overall view to a supplier decision.")
     data = filtered_suppliers(scored, "exec")
     avg_score = safe_mean(data, "composite_score")
     high_risk = int((data["risk_level"] == "High").sum()) if len(data) else 0
     medium_risk = int((data["risk_level"] == "Medium").sum()) if len(data) else 0
     strong = int((data["composite_score"] >= 80).sum()) if len(data) else 0
     k1, k2, k3, k4, k5 = st.columns(5)
-    k1.metric("Suppliers in view", f"{len(data):,}")
-    k2.metric("Portfolio score", f"{avg_score:.1f}" if len(data) else "—", help="Average weighted score for the current filter.")
-    k3.metric("High risk", f"{high_risk:,}", delta=f"{medium_risk} medium", delta_color="off")
-    k4.metric("Preferred candidates", f"{strong:,}", help="Suppliers scoring 80 or above under current weights.")
-    k5.metric("Regions covered", f"{data['region'].nunique()}" if len(data) else "0")
+    k1.metric("Suppliers in view", f"{len(data):,}", help="Number of suppliers remaining after the filters above.")
+    k2.metric("Average supplier score", f"{avg_score:.1f}" if len(data) else "—", help="Average of the six weighted performance dimensions. Higher is better.")
+    k3.metric("High-risk suppliers", f"{high_risk:,}", delta=f"{medium_risk} medium", delta_color="off", help="Risk exposure is measured separately from the supplier score.")
+    k4.metric("Strong candidates", f"{strong:,}", help="Number of suppliers with an overall score of 80 or more under the active scorecard.")
+    k5.metric("Regions covered", f"{data['region'].nunique()}" if len(data) else "0", help="Number of supplier regions represented after filtering.")
+    st.caption("Use the filters to narrow the supplier group. All charts and the table below update to match your selection.")
     st.markdown("")
     left, right = st.columns([1.3, 1])
     with left:
@@ -413,14 +445,14 @@ elif page == "AI Procurement Advisor":
 
     top_a, top_b = st.columns([2, 1])
     with top_a:
-        st.markdown("**What can I help you decide?**")
-        st.caption("Ask about supplier shortlists, scoring trade-offs, risk exposure, category sourcing or a disruption scenario.")
+        st.markdown("**What would you like to decide?**")
+        st.caption("Ask a question in everyday language. The advisor uses the current demonstration data to explain supplier options, compare trade-offs or flag risks.")
     with top_b:
         if providers:
             provider = st.selectbox("AI provider", providers, index=0)
         else:
             provider = "Gemini"
-            st.info("AI is not connected yet. Add the Gemini secret in GitHub Codespaces settings, then restart this Codespace.")
+            st.info("AI is not connected yet. Add GEMINI_API_KEY in the hosting app's Secrets settings (or Codespaces secrets when running in Codespaces), then restart the app.")
 
     sample_cols = st.columns(3)
     prompts = [
@@ -484,18 +516,21 @@ elif page == "Smart sourcing studio":
         "Build an explainable supplier shortlist.",
         "Set buyer requirements, apply transparent eligibility gates, compare eligible suppliers and prepare a human-review award pack.",
     )
+    st.subheader("Step 1 · Tell us what you need")
+    st.caption("Choose the product and minimum standards a supplier must meet. The filters below are eligibility rules, not recommendations.")
     left, right = st.columns([1, 1])
     with left:
         category = st.selectbox("Product category", CATEGORIES, key="studio_category")
         products = sorted(raw.loc[raw["category"] == category, "product"].dropna().unique().tolist())
         product_choice = st.selectbox("Product / SKU group", ["All products"] + products, key="studio_product")
-        risk_ceiling = st.slider("Maximum risk exposure score", 0, 100, 60, key="studio_risk")
-        min_quality = st.slider("Minimum quality score", 0, 100, 70, key="studio_quality")
+        risk_ceiling = st.slider("Highest acceptable risk", 0, 100, 60, key="studio_risk", help="0 means lower modelled exposure. 100 means higher exposure.")
+        min_quality = st.slider("Minimum quality rating", 0, 100, 70, key="studio_quality", help="Only suppliers at or above this quality score will qualify.")
     with right:
         min_delivery = st.slider("Minimum delivery score", 0, 100, 70, key="studio_delivery")
         require_food = st.checkbox("Require positive food-safety indicator", value=False, key="studio_food")
         require_ethics = st.checkbox("Require positive ethical-labour indicator", value=False, key="studio_ethics")
         top_n = st.slider("Shortlist size", 1, 10, 5, key="studio_count")
+    st.subheader("Step 2 · Review eligible suppliers")
     shortlist, criteria = recommend_suppliers(
         scored,
         category=category,
@@ -509,9 +544,9 @@ elif page == "Smart sourcing studio":
     )
     eligible_count = criteria["eligible_count"]
     metric_cols = st.columns(3)
-    metric_cols[0].metric("Suppliers in category", criteria["category_count_before_gates"])
-    metric_cols[1].metric("Eligible after buyer gates", eligible_count)
-    metric_cols[2].metric("Shortlisted", len(shortlist))
+    metric_cols[0].metric("Suppliers available", criteria["category_count_before_gates"], help="Suppliers in the selected product category before applying your requirements.")
+    metric_cols[1].metric("Meet your requirements", eligible_count, help="Suppliers that passed every eligibility rule.")
+    metric_cols[2].metric("On the shortlist", len(shortlist), help="Top eligible suppliers ranked using the active scorecard.")
     st.caption("The shortlist uses your active six-dimension scorecard, then lower modelled risk as a tie-breaker. Eligibility gates are visible above.")
     if shortlist.empty:
         st.warning("No suppliers meet all selected requirements. Relax one or more gates or review the source data.")
@@ -579,6 +614,8 @@ elif page == "Perishability planner":
         "Protect shelf life before placing an order.",
         "Combine buyer-provided demand, shelf-life and transit assumptions with the synthetic supplier delivery indicators to compare freshness buffers.",
     )
+    st.subheader("Step 1 · Enter your planning assumptions")
+    st.caption("Use your own demand, shelf-life and transit estimates. The supplier delay input comes from the fictional demonstration dataset.")
     p1, p2 = st.columns(2)
     with p1:
         category = st.selectbox("Product category", CATEGORIES, key="fresh_category")
@@ -636,10 +673,12 @@ elif page == "Risk watchlist":
         "Turn risk indicators into a review queue.",
         "A transparent, rule-based early-warning watchlist using the available supplier risk and service indicators. It is not a trained predictive model or a live external risk feed.",
     )
+    st.subheader("Choose what should trigger a review")
+    st.caption("A supplier is flagged when one or more of the selected rules are breached. These are transparent rules, not AI predictions.")
     r1, r2, r3 = st.columns(3)
-    risk_limit = r1.slider("Risk review threshold", 0, 100, 40, key="watch_risk")
-    min_otif = r2.slider("Minimum on-time indicator (%)", 50, 100, 80, key="watch_otif")
-    delay_limit = r3.slider("Maximum average delay indicator (days)", 0.0, 5.0, 2.0, 0.25, key="watch_delay")
+    risk_limit = r1.slider("Flag risk score above", 0, 100, 40, key="watch_risk", help="Higher values mean greater modelled exposure.")
+    min_otif = r2.slider("Flag on-time performance below (%)", 50, 100, 80, key="watch_otif", help="Suppliers below this on-time indicator are flagged.")
+    delay_limit = r3.slider("Flag average delay above (days)", 0.0, 5.0, 2.0, 0.25, key="watch_delay", help="Suppliers with a higher average delay are flagged.")
     watch = build_risk_watchlist(scored, risk_limit, min_otif, delay_limit)
     w1, w2, w3 = st.columns(3)
     w1.metric("Suppliers flagged", len(watch))
@@ -732,11 +771,11 @@ elif page == "Supplier 360°":
             st.json(row.to_dict())
 
 elif page == "Supplier directory":
-    hero("Supplier universe", "Find the right sourcing partner.", "Search, segment and shortlist suppliers using the same scoring rules used across the platform.")
+    hero("Supplier directory", "Find and filter suppliers.", "Search the demonstration supplier list, narrow it by category and region, and open a supplier profile to understand its strengths and potential concerns.")
     data = filtered_suppliers(scored, "directory")
     c1, c2 = st.columns([2, 1])
-    query = c1.text_input("Search name, ID, country, product or certification", placeholder="e.g. Thailand, Tuna, SUP-077")
-    min_score = c2.slider("Minimum score", 0, 100, 0)
+    query = c1.text_input("Search suppliers", placeholder="Try a supplier name, country, product or ID", help="Searches the supplier fields shown in the directory.")
+    min_score = c2.slider("Minimum overall score", 0, 100, 0, help="Show suppliers with at least this weighted performance score.")
     if query:
         mask = data.astype(str).apply(lambda col: col.str.contains(query, case=False, na=False)).any(axis=1)
         data = data[mask]
@@ -746,13 +785,16 @@ elif page == "Supplier directory":
     export_controls(data, "fresh_supply_supplier_directory.xlsx")
 
 elif page == "Smart scorecard":
-    hero("Decision model", "Set the priorities. See the trade-offs.", "Change the six scoring weights and understand exactly how supplier rankings move. The six dimensions must total 100%.")
+    hero("Supplier scorecard", "Choose what matters most.", "Set the importance of quality, delivery, financial strength, price, sustainability and certifications. See how your priorities change supplier rankings.")
     presets: dict[str, dict[str, int]] = {
         "Balanced": DEFAULT_WEIGHTS,
         "Quality first": {"quality_score": 35, "delivery_score": 25, "financial_stability": 10, "price_competitiveness": 5, "sustainability_score": 10, "certification_score": 15},
         "Cost optimised": {"quality_score": 15, "delivery_score": 20, "financial_stability": 10, "price_competitiveness": 35, "sustainability_score": 10, "certification_score": 10},
         "Sustainability first": {"quality_score": 20, "delivery_score": 15, "financial_stability": 10, "price_competitiveness": 5, "sustainability_score": 35, "certification_score": 15},
     }
+    with st.expander("What do these weights mean?", expanded=False):
+        st.write("Each slider sets how much one performance dimension contributes to the overall supplier score. A higher weight gives that dimension more influence on the ranking.")
+        st.write("The six weights must add up to 100%. Risk exposure is assessed separately and is not included in this score.")
     preset_cols = st.columns(4)
     for col, name in zip(preset_cols, presets):
         if col.button(name, use_container_width=True, type="primary" if st.session_state.scenario == name else "secondary"):
@@ -761,7 +803,7 @@ elif page == "Smart scorecard":
                 st.session_state[f"weight_{key}"] = value
             st.session_state.scenario = name
             st.rerun()
-    st.caption(f"Active profile: **{st.session_state.scenario}**")
+    st.caption(f"Active profile: **{st.session_state.scenario}** · Use a preset as a starting point, or adjust each slider below.")
     left, right = st.columns(2)
     edited: dict[str, int] = {}
     for i, (key, label) in enumerate(DIMENSION_LABELS.items()):
@@ -801,7 +843,7 @@ elif page == "Smart scorecard":
         st.warning(f"Adjust the weights by {100 - total:+d} percentage points to apply the model." if total < 100 else f"Reduce the weights by {total - 100} percentage points to apply the model.")
 
 elif page == "Supplier comparison":
-    hero("Side-by-side analysis", "Compare capability, not just rank.", "Select up to four suppliers and see strengths, weaknesses and risk trade-offs across the same dimensions.")
+    hero("Supplier comparison", "See the strengths behind each score.", "Choose two to four suppliers to compare their six performance dimensions side by side. Use the chart to spot trade-offs, not just the highest overall score.")
     options = scored.sort_values("rank")["supplier_name"].tolist()
     selected = st.multiselect("Choose suppliers", options, default=options[:3], max_selections=4)
     if len(selected) >= 2:
@@ -824,7 +866,7 @@ elif page == "Supplier comparison":
         render_empty("Select at least two suppliers to compare.")
 
 elif page == "Scenario simulator":
-    hero("Scenario planning", "Stress-test the sourcing portfolio.", "Explore illustrative supplier disruption and cost scenarios. Outputs are directional simulations using synthetic data, not forecasts.")
+    hero("Scenario simulator", "Explore possible supply disruptions.", "Change one supplier assumption and see how the model responds. These are what-if examples using synthetic data, not forecasts of what will happen.")
     ranked = scored.copy()
     candidates = ranked.nsmallest(5, "rank")["supplier_name"].tolist()
     supplier = st.selectbox("Supplier affected", candidates)
@@ -874,7 +916,7 @@ elif page == "Scenario simulator":
     st.caption("Scenario outputs are illustrative. Validate commercial terms, inventory cover, logistics capacity and live supplier conditions separately.")
 
 elif page == "Risk intelligence":
-    hero("Resilience & continuity", "See where exposure is concentrated.", "Prioritise supplier reviews by modelled risk and understand which exposure factors drive the portfolio view.")
+    hero("Risk intelligence", "See where supply-chain exposure sits.", "Review the modelled risk levels across suppliers and regions, then identify which exposure factors deserve attention.")
     data = filtered_suppliers(scored, "risk")
     risk_factors = {
         "Geopolitical": "geopolitical_risk", "Climate": "climate_risk",
@@ -912,7 +954,7 @@ elif page == "Risk intelligence":
         render_empty("No suppliers match these filters.")
 
 elif page == "Sustainable sourcing":
-    hero("Responsible sourcing", "Balance supplier performance and sustainability.", "Explore environmental and selected social indicators while keeping simulated indicators clearly separate from audited ESG evidence.")
+    hero("Sustainable sourcing", "Include sustainability in sourcing decisions.", "Compare the demonstration sustainability and carbon indicators alongside supplier performance. These values are illustrative, not audited ESG disclosures.")
     data = filtered_suppliers(scored, "esg")
     c1, c2, c3 = st.columns(3)
     min_esg = c1.slider("Minimum sustainability score", 0, 100, 70)
@@ -941,7 +983,7 @@ elif page == "Sustainable sourcing":
     st.caption("All ESG, certification and emissions indicators are synthetic. They are not audited or independently verified.")
 
 elif page == "Data quality & imports":
-    hero("Data operations", "Know what is in the model.", "Inspect dataset completeness, validate uploaded supplier files and understand the limits of the current synthetic data.")
+    hero("Data & reports", "Check the data and export your findings.", "Review the demonstration dataset, validate another supplier file without replacing the active data, and download a workbook for your assignment.")
     data = raw.copy()
     missing = data.isna().sum()
     duplicate_ids = int(data["supplier_id"].duplicated().sum())
@@ -980,7 +1022,7 @@ elif page == "Data quality & imports":
                     st.download_button("Download validated preview", candidate.to_csv(index=False).encode("utf-8"), "validated_supplier_preview.csv", "text/csv")
         except Exception as exc:
             st.error(f"Could not read this file: {exc}")
-    st.caption("The active dataset remains the bundled synthetic supplier file. Import validation does not change saved model data.")
+    st.caption("The active dataset remains the bundled synthetic supplier file. Upload validation checks a preview only. It does not replace the data used by the other workspaces.")
 
 elif page == "Reports centre":
     hero("Decision-ready outputs", "Package the evidence behind your sourcing view.", "Generate an Excel workbook with portfolio rankings, risk register, sustainability view and the scoring configuration used.")
@@ -999,8 +1041,9 @@ elif page == "Reports centre":
             "Supplier qualification and due diligence must be completed independently.",
         ]
     })
-    st.metric("Suppliers included in report", len(ranked))
-    st.metric("Current scoring profile", st.session_state.scenario)
+    report_a, report_b = st.columns(2)
+    report_a.metric("Suppliers included", len(ranked), help="The full demonstration supplier list is included in this workbook.")
+    report_b.metric("Scoring profile used", st.session_state.scenario, help="The six weights used to calculate the supplier ranking.")
     st.dataframe(config, use_container_width=True, hide_index=True)
     workbook = make_excel({
         "Executive ranking": ranked,
