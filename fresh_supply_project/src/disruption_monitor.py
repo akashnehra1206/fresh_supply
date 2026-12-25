@@ -38,9 +38,9 @@ def classify_attention(title: str) -> str:
         "shortage", "restriction", "protest", "congestion", "cyclone",
         "hurricane", "wildfire",
     )
-    contains_term = lambda terms: any(
-        re.search(rf"(?<!\\w){re.escape(term)}(?!\\w)", headline) for term in terms
-    )
+    def contains_term(terms: tuple[str, ...]) -> bool:
+        return any(re.search(rf"\b{re.escape(term)}\b", headline) for term in terms)
+
     if contains_term(high_attention):
         return "High attention"
     if contains_term(watch):
