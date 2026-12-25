@@ -50,11 +50,14 @@ REGION_LEAD_DAYS = {
 }
 
 
-def generate_suppliers(n: int = 600, seed: int = 42) -> pd.DataFrame:
-    """Generate reproducible fictional suppliers with operational and commercial variety.
+def generate_suppliers(n: int = 120, seed: int = 42) -> pd.DataFrame:
+    """Generate reproducible, stratified fictional suppliers.
 
-    All supplier names, performance scores, prices, capacity and risk indicators are
-    synthetic. Prices are illustrative USD/kg reference values, not live quotations.
+    For sample sizes divisible by six, region and category counts are balanced.
+    At n=120 the design contains exactly 20 suppliers in each of six regions,
+    20 in each of six categories, five in each of 24 products and 20 in each
+    of six supplier profiles. Every region-category pair has at least three
+    suppliers. All supplier attributes and commercial values are synthetic.
     """
     if n < 1:
         raise ValueError("n must be at least 1.")
@@ -63,15 +66,69 @@ def generate_suppliers(n: int = 600, seed: int = 42) -> pd.DataFrame:
     rows = []
     regions = list(REGIONS)
     profile_names = list(SUPPLIER_PROFILES)
-    profile_probabilities = [0.18, 0.18, 0.16, 0.16, 0.18, 0.14]
     certificate_names = ["GLOBALG.A.P.", "HACCP", "ISO 22000", "Organic", "Fairtrade"]
 
+    # Build a balanced region-category grid. Repeated full rounds cover every
+    # pair, while a cyclic remainder keeps regional and category totals equal.
+    if n % 6 == 0:
+        suppliers_per_region_and_category = n // 6
+        full_rounds, remainder = divmod(suppliers_per_region_and_category, 6)
+        region_category_pairs = []
+        for _ in range(full_rounds):
+            region_category_pairs.extend(
+                (region, category)
+                for region in regions
+                for category in CATEGORIES
+            )
+        for offset in range(remainder):
+            region_category_pairs.extend(
+                (region, CATEGORIES[(region_index + offset) % len(CATEGORIES)])
+                for region_index, region in enumerate(regions)
+            )
+        pair_order = rng.permutation(n)
+        region_category_pairs = [region_category_pairs[int(index)] for index in pair_order]
+        assigned_regions = [pair[0] for pair in region_category_pairs]
+        assigned_categories = [pair[1] for pair in region_category_pairs]
+
+        # Distribute each category's product range as evenly as possible.
+        assigned_products: list[str | None] = [None] * n
+        for category in CATEGORIES:
+            positions = [i for i, value in enumerate(assigned_categories) if value == category]
+            products = PRODUCTS[category]
+            base_count, extra_count = divmod(len(positions), len(products))
+            product_values = [
+                product
+                for product_index, product in enumerate(products)
+                for _ in range(base_count + (1 if product_index < extra_count else 0))
+            ]
+            product_values = [product_values[int(index)] for index in rng.permutation(len(product_values))]
+            for position, product in zip(positions, product_values):
+                assigned_products[position] = product
+
+        # Equal numbers of the six supplier archetypes, shuffled independently
+        # so profile, region and product are not locked together by row number.
+        profile_values = np.repeat(profile_names, n // len(profile_names))
+        profile_values = rng.permutation(profile_values).tolist()
+    else:
+        # Retain flexible small-sample behaviour for targeted unit tests.
+        assigned_regions = [regions[i % len(regions)] for i in range(n)]
+        assigned_categories = [
+            CATEGORIES[(i // len(regions)) % len(CATEGORIES)] for i in range(n)
+        ]
+        assigned_products = [
+            str(rng.choice(PRODUCTS[category])) for category in assigned_categories
+        ]
+        profile_probabilities = [0.18, 0.18, 0.16, 0.16, 0.18, 0.14]
+        profile_values = rng.choice(
+            profile_names, size=n, p=profile_probabilities
+        ).tolist()
+
     for i in range(n):
-        region = regions[i % len(regions)]
-        category = CATEGORIES[(i // len(regions)) % len(CATEGORIES)]
+        region = assigned_regions[i]
+        category = assigned_categories[i]
+        product = str(assigned_products[i])
+        profile_name = str(profile_values[i])
         country = str(rng.choice(REGIONS[region]))
-        product = str(rng.choice(PRODUCTS[category]))
-        profile_name = str(rng.choice(profile_names, p=profile_probabilities))
         profile = SUPPLIER_PROFILES[profile_name]
         capability = rng.normal(0, 1.15)
 
@@ -110,7 +167,6 @@ def generate_suppliers(n: int = 600, seed: int = 42) -> pd.DataFrame:
         )
         risk_level = "High" if risk_score >= 65 else ("Medium" if risk_score >= 40 else "Low")
 
-        # Commercial and operating fields help buyers screen practical fit.
         indicative_price = max(
             0.05,
             PRODUCT_PRICE_USD_KG[product] * price_index / 100 * rng.normal(1.0, 0.055),
@@ -176,7 +232,6 @@ def generate_suppliers(n: int = 600, seed: int = 42) -> pd.DataFrame:
         })
 
     return pd.DataFrame(rows)
-
 
 if __name__ == "__main__":
     dataset = generate_suppliers()

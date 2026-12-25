@@ -140,7 +140,7 @@ PLOT_LAYOUT = dict(
 # ---------------------------------------------------------------------------
 # Data and shared helpers
 # ---------------------------------------------------------------------------
-TARGET_SUPPLIER_COUNT = 600
+TARGET_SUPPLIER_COUNT = 120
 REQUIRED_PROCUREMENT_FIELDS = {
     "supplier_profile", "estimated_unit_price_usd_per_kg",
     "minimum_order_tonnes", "monthly_capacity_tonnes", "lead_time_days",
@@ -154,7 +154,7 @@ def load_data() -> pd.DataFrame:
     path = ROOT / "data" / "suppliers.csv"
     if path.exists():
         frame = pd.read_csv(path)
-        if len(frame) >= TARGET_SUPPLIER_COUNT and REQUIRED_PROCUREMENT_FIELDS.issubset(frame.columns):
+        if len(frame) == TARGET_SUPPLIER_COUNT and REQUIRED_PROCUREMENT_FIELDS.issubset(frame.columns):
             return frame
     # Older bundled CSVs are superseded in memory by the richer synthetic dataset.
     return generate_suppliers(TARGET_SUPPLIER_COUNT, 42)
@@ -1210,7 +1210,7 @@ elif page == "Sustainable sourcing":
         minimum_esg_score=minimum_esg,
         maximum_carbon_kg_per_tonne=maximum_carbon,
         require_ethical_labour=require_ethical,
-        top_n=600,
+        top_n=max(1, len(data)),
     )
     st.caption(
         f"Scoring mix: **Environment {environment_weight}%** · "

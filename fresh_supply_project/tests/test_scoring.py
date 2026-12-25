@@ -13,13 +13,22 @@ def test_dataset_has_120_suppliers_and_all_categories_regions():
     assert df["region"].nunique() == 6
     assert df["supplier_id"].is_unique
 
-def test_default_dataset_has_600_suppliers_and_practical_procurement_fields():
+def test_default_dataset_has_120_suppliers_and_practical_procurement_fields():
     df = generate_suppliers()
-    assert len(df) == 600
+    assert len(df) == 120
     assert df["supplier_id"].is_unique
     assert df["category"].nunique() == 6
     assert df["region"].nunique() == 6
-    assert df["supplier_profile"].nunique() >= 5
+    assert df["supplier_profile"].nunique() == 6
+    assert df["category"].value_counts().to_dict() == {category: 20 for category in df["category"].unique()}
+    assert df["region"].value_counts().to_dict() == {region: 20 for region in df["region"].unique()}
+    assert df["product"].nunique() == 24
+    assert (df["product"].value_counts() == 5).all()
+    assert (df["supplier_profile"].value_counts() == 20).all()
+    pair_counts = df.groupby(["region", "category"]).size()
+    assert len(pair_counts) == 36
+    assert pair_counts.min() >= 3
+    assert pair_counts.max() <= 4
     required = {
         "estimated_unit_price_usd_per_kg", "minimum_order_tonnes",
         "monthly_capacity_tonnes", "lead_time_days", "cold_chain_score",
@@ -32,8 +41,8 @@ def test_default_dataset_has_600_suppliers_and_practical_procurement_fields():
 
 
 def test_synthetic_dataset_is_reproducible_and_has_realistic_tradeoffs():
-    first = generate_suppliers(600, 42)
-    second = generate_suppliers(600, 42)
+    first = generate_suppliers(120, 42)
+    second = generate_suppliers(120, 42)
     pd.testing.assert_frame_equal(first, second)
     assert first["quality_score"].std() > 8
     assert first["risk_score"].std() > 8
@@ -222,7 +231,7 @@ def test_gemini_tool_can_run_perishability_sensitivity():
 def test_commercial_sourcing_gates_respect_volume_price_and_cold_chain():
     from src.decision_engine import recommend_suppliers
 
-    df = calculate_scores(generate_suppliers(600, 42), DEFAULT_WEIGHTS)
+    df = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
     vegetable_rows = df[df["category"] == "Vegetables"]
     first_product = str(vegetable_rows.iloc[0]["product"])
     candidate = vegetable_rows[vegetable_rows["product"] == first_product].iloc[0]
@@ -249,7 +258,7 @@ def test_commercial_sourcing_gates_respect_volume_price_and_cold_chain():
 def test_commercial_gates_can_exclude_all_infeasible_suppliers():
     from src.decision_engine import recommend_suppliers
 
-    df = calculate_scores(generate_suppliers(600, 42), DEFAULT_WEIGHTS)
+    df = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
     shortlist, summary = recommend_suppliers(
         df,
         category="Vegetables",
@@ -286,7 +295,7 @@ def test_ai_context_includes_commercial_and_operating_supplier_evidence():
 def test_ai_supplier_search_can_apply_commercial_eligibility_gates():
     from src.ai_advisor import execute_advisor_tool
 
-    df = calculate_scores(generate_suppliers(600, 42), DEFAULT_WEIGHTS)
+    df = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
     vegetable_rows = df[df["category"] == "Vegetables"]
     first_product = str(vegetable_rows.iloc[0]["product"])
     candidate = vegetable_rows[vegetable_rows["product"] == first_product].iloc[0]
