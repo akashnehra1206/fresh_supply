@@ -13,13 +13,22 @@ def test_dataset_has_120_suppliers_and_all_categories_regions():
     assert df["region"].nunique() == 6
     assert df["supplier_id"].is_unique
 
-def test_default_dataset_has_600_suppliers_and_practical_procurement_fields():
+def test_default_dataset_has_120_suppliers_and_practical_procurement_fields():
     df = generate_suppliers()
-    assert len(df) == 600
+    assert len(df) == 120
     assert df["supplier_id"].is_unique
     assert df["category"].nunique() == 6
     assert df["region"].nunique() == 6
-    assert df["supplier_profile"].nunique() >= 5
+    assert df["supplier_profile"].nunique() == 6
+    assert df["category"].value_counts().to_dict() == {category: 20 for category in df["category"].unique()}
+    assert df["region"].value_counts().to_dict() == {region: 20 for region in df["region"].unique()}
+    assert df["product"].nunique() == 24
+    assert (df["product"].value_counts() == 5).all()
+    assert (df["supplier_profile"].value_counts() == 20).all()
+    pair_counts = df.groupby(["region", "category"]).size()
+    assert len(pair_counts) == 36
+    assert pair_counts.min() >= 3
+    assert pair_counts.max() <= 5
     required = {
         "estimated_unit_price_usd_per_kg", "minimum_order_tonnes",
         "monthly_capacity_tonnes", "lead_time_days", "cold_chain_score",
@@ -32,7 +41,7 @@ def test_default_dataset_has_600_suppliers_and_practical_procurement_fields():
 
 
 def test_synthetic_dataset_is_reproducible_and_has_realistic_tradeoffs():
-    first = generate_suppliers(600, 42)
+    first = generate_suppliers(120, 42)
     second = generate_suppliers(600, 42)
     pd.testing.assert_frame_equal(first, second)
     assert first["quality_score"].std() > 8
