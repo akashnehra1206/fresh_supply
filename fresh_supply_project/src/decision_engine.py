@@ -116,6 +116,7 @@ def assess_perishability(
     transit_days: float,
     target_cover_days: float,
     top_n: int = 12,
+    cold_chain_penalty_max_days: float = 2.0,
 ) -> pd.DataFrame:
     """Assess a buyer-defined shelf-life and demand plan using synthetic supplier operations.
 
@@ -128,10 +129,21 @@ def assess_perishability(
         candidates = candidates[candidates["product"].eq(product)]
     if candidates.empty:
         return candidates
+    if float(cold_chain_penalty_max_days) < 0:
+        raise ValueError("Cold-chain penalty cannot be negative.")
 
     candidates["expected_arrival_days"] = float(transit_days) + candidates["avg_delay_days"].astype(float)
+    # The cold-chain score is only a synthetic handling proxy. The user controls
+    # the maximum quality-loss allowance; this is a scenario adjustment, not a
+    # measured temperature excursion or scientifically calibrated shelf-life model.
+    cold_chain_score = candidates["cold_chain_score"].astype(float).clip(0, 100)
+    candidates["cold_chain_penalty_days"] = (
+        float(cold_chain_penalty_max_days) * (1 - cold_chain_score / 100)
+    ).round(2)
     candidates["remaining_shelf_life_at_receipt_days"] = (
-        float(shelf_life_days_at_dispatch) - candidates["expected_arrival_days"]
+        float(shelf_life_days_at_dispatch)
+        - candidates["expected_arrival_days"]
+        - candidates["cold_chain_penalty_days"]
     )
     candidates["freshness_buffer_days"] = (
         candidates["remaining_shelf_life_at_receipt_days"] - float(target_cover_days)
