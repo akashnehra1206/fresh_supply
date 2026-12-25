@@ -516,21 +516,59 @@ elif page == "Smart sourcing studio":
         "Build an explainable supplier shortlist.",
         "Set buyer requirements, apply transparent eligibility gates, compare eligible suppliers and prepare a human-review award pack.",
     )
-    st.subheader("Step 1 · Tell us what you need")
-    st.caption("Choose the product and minimum standards a supplier must meet. The filters below are eligibility rules, not recommendations.")
-    left, right = st.columns([1, 1])
-    with left:
-        category = st.selectbox("Product category", CATEGORIES, key="studio_category")
-        products = sorted(raw.loc[raw["category"] == category, "product"].dropna().unique().tolist())
-        product_choice = st.selectbox("Product / SKU group", ["All products"] + products, key="studio_product")
-        risk_ceiling = st.slider("Highest acceptable risk", 0, 100, 60, key="studio_risk", help="0 means lower modelled exposure. 100 means higher exposure.")
-        min_quality = st.slider("Minimum quality rating", 0, 100, 70, key="studio_quality", help="Only suppliers at or above this quality score will qualify.")
-    with right:
-        min_delivery = st.slider("Minimum delivery score", 0, 100, 70, key="studio_delivery")
+    st.subheader("Step 1 · Tell us what you are buying")
+    st.caption("Start with the product. Then add the buying limits that matter to your order. Optional checks can be left off.")
+    buy1, buy2, buy3 = st.columns(3)
+    category = buy1.selectbox("Product category", CATEGORIES, key="studio_category")
+    products = sorted(raw.loc[raw["category"] == category, "product"].dropna().unique().tolist())
+    product_choice = buy2.selectbox("Product / SKU group", ["All products"] + products, key="studio_product")
+    top_n = buy3.slider("Shortlist size", 1, 10, 5, key="studio_count")
+
+    guard1, guard2, guard3 = st.columns(3)
+    risk_ceiling = guard1.slider(
+        "Highest acceptable risk", 0, 100, 60, key="studio_risk",
+        help="Lower is safer. The risk score is separate from the overall supplier performance score.",
+    )
+    min_quality = guard2.slider(
+        "Minimum quality rating", 0, 100, 70, key="studio_quality",
+        help="Suppliers below this quality score are excluded.",
+    )
+    min_delivery = guard3.slider(
+        "Minimum delivery rating", 0, 100, 70, key="studio_delivery",
+        help="Suppliers below this delivery score are excluded.",
+    )
+
+    product_scope = raw[(raw["category"] == category)]
+    if product_choice != "All products":
+        product_scope = product_scope[product_scope["product"] == product_choice]
+    typical_price = float(product_scope["estimated_unit_price_usd_per_kg"].median()) if len(product_scope) else 1.0
+    indicative_price_ceiling = max(0.05, round(typical_price * 1.25, 2))
+
+    with st.expander("Optional buying constraints: price, volume and cold chain", expanded=True):
+        st.caption("These filters help check whether a supplier looks commercially and operationally suitable. All values are synthetic estimates.")
+        opt1, opt2, opt3 = st.columns(3)
+        use_volume_check = opt1.checkbox("Check monthly volume and minimum order", value=False, key="studio_use_volume")
+        required_volume = opt1.number_input(
+            "Required monthly volume (tonnes)", min_value=0.5, value=20.0, step=0.5,
+            disabled=not use_volume_check, key="studio_volume",
+            help="A supplier must have enough monthly capacity and a minimum order no larger than your requirement.",
+        )
+        use_price_check = opt2.checkbox("Apply indicative price ceiling", value=False, key="studio_use_price")
+        max_price = opt2.number_input(
+            "Maximum indicative price (USD/kg)", min_value=0.05, value=indicative_price_ceiling,
+            step=0.05, disabled=not use_price_check, key="studio_max_price",
+            help="Screens the synthetic reference price only. Always obtain a current supplier quotation.",
+        )
+        use_cold_chain_check = opt3.checkbox("Apply cold-chain minimum", value=False, key="studio_use_cold")
+        min_cold_chain = opt3.slider(
+            "Minimum cold-chain indicator", 0, 100, 65, key="studio_cold_min",
+            disabled=not use_cold_chain_check,
+            help="A screening indicator, not an audit or temperature-log verification.",
+        )
         require_food = st.checkbox("Require positive food-safety indicator", value=False, key="studio_food")
         require_ethics = st.checkbox("Require positive ethical-labour indicator", value=False, key="studio_ethics")
-        top_n = st.slider("Shortlist size", 1, 10, 5, key="studio_count")
-    st.subheader("Step 2 · Review eligible suppliers")
+
+    st.subheader("Step 2 · Review suppliers that meet your requirements")
     shortlist, criteria = recommend_suppliers(
         scored,
         category=category,
@@ -541,6 +579,9 @@ elif page == "Smart sourcing studio":
         require_food_safety=require_food,
         require_ethical_labour=require_ethics,
         top_n=top_n,
+        required_monthly_volume_tonnes=required_volume if use_volume_check else None,
+        max_unit_price_usd_per_kg=max_price if use_price_check else None,
+        min_cold_chain_score=min_cold_chain if use_cold_chain_check else None,
     )
     eligible_count = criteria["eligible_count"]
     metric_cols = st.columns(3)
@@ -554,7 +595,9 @@ elif page == "Smart sourcing studio":
         shown_cols = [
             "shortlist_position", "supplier_id", "supplier_name", "country",
             "composite_score", "quality_score", "delivery_score",
-            "price_competitiveness", "risk_score", "risk_level", "selection_notes",
+            "estimated_unit_price_usd_per_kg", "minimum_order_tonnes",
+            "monthly_capacity_tonnes", "lead_time_days", "cold_chain_score",
+            "risk_score", "risk_level", "selection_notes",
         ]
         st.dataframe(
             shortlist[shown_cols],
@@ -563,7 +606,17 @@ elif page == "Smart sourcing studio":
             column_config={
                 "composite_score": st.column_config.ProgressColumn("Overall score", min_value=0, max_value=100, format="%.1f"),
                 "risk_score": st.column_config.ProgressColumn("Risk exposure", min_value=0, max_value=100, format="%.1f"),
+                "estimated_unit_price_usd_per_kg": st.column_config.NumberColumn("Indicative USD/kg", format="$%.2f"),
+                "monthly_capacity_tonnes": st.column_config.NumberColumn("Capacity t/month", format="%.1f"),
+                "minimum_order_tonnes": st.column_config.NumberColumn("Minimum order t", format="%.1f"),
+                "lead_time_days": st.column_config.NumberColumn("Lead time days", format="%d"),
+                "cold_chain_score": st.column_config.NumberColumn("Cold-chain /100", format="%.1f"),
             },
+        )
+        card_note(
+            "How to use this shortlist",
+            "Treat these as candidates for an RFQ, not approved suppliers. Request current written prices and availability, validate the minimum order and monthly capacity, verify certificates and cold-chain controls, then compare landed cost and service commitments.",
+            "blue",
         )
         selected_ids = st.multiselect(
             "Select suppliers for the decision pack",
@@ -590,7 +643,15 @@ elif page == "Smart sourcing studio":
                 file_name="fresh_supply_supplier_decision_pack.json",
                 mime="application/json",
             )
-            st.dataframe(pd.DataFrame({"Required human checks": award_pack["required_human_checks"]}), use_container_width=True, hide_index=True)
+            st.markdown("**Your next actions before an award**")
+            st.markdown(
+                "1. Send the same RFQ and specification to the shortlisted suppliers.\n"
+                "2. Confirm current price, volume availability, minimum order and delivery dates.\n"
+                "3. Verify certificates, traceability, cold-chain arrangements and product samples.\n"
+                "4. Compare total landed cost and document the final approval under your procurement policy."
+            )
+            with st.expander("Full due-diligence checklist"):
+                st.dataframe(pd.DataFrame({"Required human checks": award_pack["required_human_checks"]}), use_container_width=True, hide_index=True)
             provider_options = (["Gemini"] if os.getenv("GEMINI_API_KEY") else []) + (["OpenAI"] if os.getenv("OPENAI_API_KEY") else [])
             if provider_options and st.button("Ask AI to explain this shortlist", type="primary"):
                 context = build_supplier_context(scored, weights, st.session_state.scenario, f"{category} {product_choice}")
