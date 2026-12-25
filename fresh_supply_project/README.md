@@ -85,6 +85,28 @@ fresh_supply_project/
     └── test_scoring.py
 ```
 
+## Version 3.0 decision-support workflows
+
+The application now also includes:
+
+- **Smart sourcing studio** — buyer-defined eligibility gates for category/product, maximum risk exposure, minimum quality/delivery and optional positive compliance indicators. Eligible suppliers are ranked using the active six-dimension scorecard. A JSON decision pack captures the criteria, shortlist evidence and required human checks. It is not an award approval.
+- **Perishability planner** — user-entered demand, remaining shelf life, transit time and target cover are combined with synthetic supplier average-delay indicators. The app calculates expected arrival, remaining shelf life, freshness buffer and illustrative cover gap.
+- **Risk watchlist** — a configurable rule-based review queue based on risk score, on-time indicator, average delay and synthetic compliance flags. This is not machine-learning prediction and does not use live external risk feeds.
+- **Document intelligence** — locally extracts text from searchable PDFs, DOCX, TXT, Markdown and CSV. AI analysis is only sent after an explicit user confirmation. Scanned image-only PDFs are not OCR processed.
+- **AI action explanations** — Gemini or optional OpenAI can explain a shortlist, draft mitigation actions and review supplier documents using supplied evidence.
+
+### Important modelling boundaries
+
+No historical demand, sales, inventory, actual shelf-life, temperature log or supplier lead-time series is included. The perishability planner is therefore a transparent what-if calculator using assumptions entered by the user, not a statistical demand forecast or spoilage prediction.
+
+The watchlist is rule-based. Calling it predictive AI would be misleading until time-stamped historical data and a validated forecasting/risk model exist.
+
+The smart sourcing studio ranks suppliers using the current composite score and applies explicit eligibility gates. It does not optimise a real multi-objective cost function, confirm supplier capacity or place orders.
+
+The document reviewer extracts and summarises document text. It does not authenticate certificates, give legal advice or verify supplier claims.
+
+For uploaded documents, the user must confirm that they are authorised to send extracted text to the configured AI provider. The application limits file size to 10 MB and extracted text to 18,000 characters. Use synthetic or approved documents for demonstrations.
+
 ## Limitations
 
 - Supplier data is synthetic; external supplier systems and live feeds are not connected.
