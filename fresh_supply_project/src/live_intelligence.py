@@ -214,6 +214,8 @@ def build_alert_register(matched_articles: pd.DataFrame, weather: pd.DataFrame) 
         for _, item in matched_articles.iterrows():
             if int(item.get("matched_supplier_count", 0) or 0) <= 0:
                 continue
+            if str(item.get("attention", "Monitor")) == "Monitor":
+                continue
             title = str(item.get("title", ""))
             country = str(item.get("matched_countries") or item.get("matched_regions") or "Unspecified")
             url = str(item.get("url", ""))
@@ -231,6 +233,8 @@ def build_alert_register(matched_articles: pd.DataFrame, weather: pd.DataFrame) 
     if not weather.empty:
         for _, item in weather.iterrows():
             if int(item.get("supplier_count", 0) or 0) <= 0:
+                continue
+            if str(item.get("attention", "Monitor")) == "Monitor":
                 continue
             country = str(item["country"])
             signal = (
