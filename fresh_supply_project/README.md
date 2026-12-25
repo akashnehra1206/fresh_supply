@@ -2,20 +2,19 @@
 
 Fresh Supply is an academic procurement decision-support prototype for exploring supplier capability, sourcing concentration, sustainability indicators and illustrative supply-chain risk scenarios.
 
-## Version 2.0 experience
+## Prototype workspaces
 
-The Streamlit application includes:
+The Streamlit application is organised into seven focused workspaces:
 
-- **Executive cockpit** — portfolio KPIs, supplier leaders, regional coverage, risk mix and review signals.
-- **Supplier 360°** — detailed supplier profile, six-dimension radar chart, model score explanation, operating indicators and risk-factor profile.
-- **Supplier directory** — searchable, filterable supplier universe with Excel export.
-- **Smart scorecard** — six adjustable weights, four presets, ranking movements and exports.
-- **Supplier comparison** — side-by-side capability radar chart for up to four suppliers.
-- **Scenario simulator** — illustrative supplier unavailability, price shock, delivery decline and risk increase scenarios.
-- **Risk intelligence** — portfolio risk by region and exposure driver, with a prioritised risk register.
-- **Sustainable sourcing** — sustainability and carbon-intensity exploration with synthetic indicator filters.
-- **Data quality & imports** — completeness checks and preview-only validation for uploaded CSV or Excel supplier files.
-- **Reports centre** — consolidated Excel workbook with rankings, risk register, sustainability view, scoring configuration and data notes.
+- **Executive Dashboard** — portfolio KPIs, supplier leaders, regional coverage, risk mix and review signals.
+- **AI Procurement Advisor** — grounded sourcing Q&A and document intelligence, with clear limits on synthetic data and human review.
+- **Supplier Evaluation** — supplier directory and profiles, six-dimension weighted scorecard, ranking movements and side-by-side comparisons.
+- **Smart Sourcing** — eligibility-based supplier shortlisting, decision-pack export and a fresh-produce perishability what-if planner.
+- **Risk Intelligence** — supplier risk watchlist, portfolio exposure analysis and illustrative disruption scenarios.
+- **Sustainable Sourcing** — sustainability and carbon-intensity exploration using clearly labelled synthetic indicators.
+- **Data & Reports** — data completeness checks, preview-only imports and a consolidated procurement workbook.
+
+Related tools are grouped under each workspace so the prototype remains focused and easy to demonstrate.
 
 ## Data and decision integrity
 
@@ -85,7 +84,7 @@ fresh_supply_project/
     └── test_scoring.py
 ```
 
-## Version 3.0 decision-support workflows
+## Additional decision-support capabilities
 
 The application now also includes:
 
