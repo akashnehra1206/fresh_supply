@@ -25,7 +25,7 @@ Fresh Supply is intended to support five practical jobs:
 1. **Screen a broad supplier universe.** Apply one six-dimension scorecard and buyer-defined gates to create a consistent starting shortlist.
 2. **Check buying fit before outreach.** Review synthetic indicative price, minimum order, monthly capacity, lead time, delivery and cold-chain indicators. This helps identify questions to resolve with suppliers before an RFQ or negotiation.
 3. **Protect fresh-produce availability.** Use buyer-entered demand, shelf-life and transit assumptions to test whether a supplier's modelled delay could leave enough freshness buffer.
-4. **Prepare for disruption.** Use the separate risk layer and watchlist to identify suppliers that deserve continuity review and possible backup qualification.
+4. **Prepare for disruption.** Review recent external news headlines, then use the separate supplier-risk layer and watchlist to identify where continuity checks and backup qualification may be needed.
 5. **Explain and document a decision.** Use AI to explain evidence and trade-offs, then export a shortlist/decision pack and complete the required human checks.
 
 ### Recommended buyer workflow
@@ -35,7 +35,7 @@ Fresh Supply is intended to support five practical jobs:
 3. Open **Smart Sourcing**, select a product, then apply quality, delivery, risk and optional commercial constraints.
 4. Compare the best candidates and inspect their supplier profiles.
 5. For perishable products, use **Perishability planner** to test shelf-life and transit assumptions.
-6. Review the risk and sustainability indicators, ask the AI Advisor to explain trade-offs, and export the decision pack.
+6. Review the disruption news signals, supplier-risk and ESG rankings, ask the AI Advisor to explain trade-offs, and export the decision pack.
 7. Before a real award, obtain current quotations and verify capacity, delivery commitments, certificates, food safety, traceability, cold-chain arrangements and contract terms.
 
 ### Expanded synthetic supplier universe
