@@ -26,3 +26,13 @@ logistics_risk,Logistics exposure score; higher is riskier,0-100
 risk_score,Composite risk exposure; higher is riskier,0-100
 risk_level,Low / Medium / High classification,Category
 data_type,Marks records as synthetic,Text
+estimated_unit_price_usd_per_kg,Illustrative synthetic reference price; not a live quotation,USD/kg
+minimum_order_tonnes,Illustrative minimum order quantity,Tonnes
+monthly_capacity_tonnes,Illustrative monthly supply capacity,Tonnes
+lead_time_days,Illustrative supplier lead time,Days
+order_fill_rate_pct,Illustrative order fill rate,%
+cold_chain_score,Synthetic cold-chain capability indicator,0-100
+traceability_score,Synthetic traceability indicator,0-100
+payment_terms_days,Illustrative payment terms,Days
+contract_flexibility_score,Synthetic contract flexibility indicator,0-100
+supplier_profile,Synthetic supplier archetype used to create trade-offs,Category
