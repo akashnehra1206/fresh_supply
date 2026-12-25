@@ -34,6 +34,40 @@ st.markdown(
       :root { --ink:#17251f; --muted:#718078; --green:#176b4b; --mint:#e8f2eb; --line:#e5ebe6; }
       html, body, [class*="css"] { font-family:'DM Sans',sans-serif; }
       .stApp { background:linear-gradient(180deg,#f8faf8 0%,#f3f6f3 100%); color:var(--ink); }
+      [data-testid="stHeader"] { background:rgba(248,250,248,.96) !important; }
+      [data-testid="stToolbar"] { background:transparent !important; }
+      [data-testid="stAppViewContainer"] { background:transparent; }
+      [data-testid="stMain"] { background:transparent; }
+      [data-testid="stMultiSelect"] [data-baseweb="tag"] {
+        background:#e5f1e8 !important; color:#20583d !important;
+        border:1px solid #c9dfcf !important; border-radius:8px !important;
+      }
+      [data-testid="stMultiSelect"] [data-baseweb="tag"] span,
+      [data-testid="stMultiSelect"] [data-baseweb="tag"] svg { color:#20583d !important; fill:#20583d !important; }
+      [data-testid="stMultiSelect"] [data-baseweb="select"] > div,
+      [data-testid="stSelectbox"] [data-baseweb="select"] > div {
+        background:#fff !important; border-color:#dce6de !important; border-radius:11px !important;
+      }
+      [data-testid="stTextInput"] input, [data-testid="stNumberInput"] input {
+        background:#fff !important; border-color:#dce6de !important; border-radius:10px !important;
+      }
+      [data-testid="stSlider"] [role="slider"] { background:#26734d !important; }
+      [data-testid="stProgress"] > div > div { background:#26734d !important; }
+      [data-testid="stRadio"] label, [data-testid="stCheckbox"] label { color:#2b4035; }
+      [data-testid="stTabs"] button[aria-selected="true"] { color:#176b4b !important; }
+      .stSelectbox label, .stMultiSelect label, .stTextInput label,
+      .stSlider label, .stFileUploader label { color:#405349 !important; font-weight:650 !important; }
+      div[data-testid="stAlert"] { border-radius:12px; }
+      [data-testid="stDataFrame"] { border:1px solid #e3ebe4; border-radius:12px; overflow:hidden; }
+      [data-testid="stPlotlyChart"] { background:#fff; border:1px solid #e7eee8; border-radius:15px; padding:8px; }
+      .stButton button, [data-testid="stDownloadButton"] button {
+        border-radius:10px !important; transition:all .15s ease;
+      }
+      .stButton button[kind="primary"] { background:#176b4b !important; border-color:#176b4b !important; }
+      @media (max-width: 900px) {
+        .block-container { padding-left:1rem; padding-right:1rem; }
+        [data-testid="stHorizontalBlock"] { gap:.65rem; }
+      }
       .block-container { max-width:1540px; padding-top:1.45rem; padding-bottom:3rem; }
       [data-testid="stSidebar"] { background:#142a23; border-right:1px solid #294239; }
       [data-testid="stSidebar"] * { color:#edf5ef !important; }
