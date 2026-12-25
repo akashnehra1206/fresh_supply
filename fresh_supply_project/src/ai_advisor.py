@@ -198,7 +198,7 @@ ADVISOR_TOOLS = [
     {
         "type": "function",
         "name": "search_suppliers",
-        "description": "Search and rank suppliers from the local Fresh Supply dataset using category, product and buyer eligibility gates. This is read-only.",
+        "description": "Search and rank suppliers from the local Fresh Supply dataset using product, performance, risk, monthly volume, indicative price and cold-chain eligibility gates. This is read-only.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -347,10 +347,12 @@ def execute_advisor_tool(name: str, arguments: dict[str, Any], data: pd.DataFram
                 return {"error": f"Supplier IDs not found: {', '.join(missing)}"}
             cols = [
                 "supplier_id", "supplier_name", "country", "category", "product",
-                "composite_score", "quality_score", "delivery_score",
-                "financial_stability", "price_competitiveness", "sustainability_score",
+                "supplier_profile", "composite_score", "quality_score", "delivery_score",
+                "financial_stability", "price_competitiveness", "estimated_unit_price_usd_per_kg",
+                "minimum_order_tonnes", "monthly_capacity_tonnes", "lead_time_days",
+                "cold_chain_score", "traceability_score", "sustainability_score",
                 "certification_score", "risk_score", "risk_level",
-                "on_time_delivery_pct", "avg_delay_days", "certifications",
+                "on_time_delivery_pct", "order_fill_rate_pct", "avg_delay_days", "certifications",
             ]
             return {"suppliers": subset[[c for c in cols if c in subset]].to_dict(orient="records")}
 
