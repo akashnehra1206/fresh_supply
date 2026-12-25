@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/120-balanced-supplier-universe-and-deliverables
+      - feat/predictive-risk-live-disruptions
   workflow_dispatch:
 
 permissions:
