@@ -1310,7 +1310,7 @@ elif page == "Predictive risk lab":
         "on_time_delivery_pct": "On-time (%)",
         "avg_delay_days": "Avg delay (days)",
         "risk_score": "Current risk",
-        "deterioration_probability_90d": "90-day deterioration probability",
+        "deterioration_probability_pct": "90-day deterioration probability",
         "risk_band": "Probability band",
     })
     st.dataframe(
@@ -1319,7 +1319,7 @@ elif page == "Predictive risk lab":
         hide_index=True,
         height=450,
         column_config={
-            "deterioration_probability_pct": st.column_config.ProgressColumn(
+            "90-day deterioration probability": st.column_config.ProgressColumn(
                 "90-day deterioration probability", min_value=0, max_value=100, format="%.1f%%"
             ),
             "Financial stability": st.column_config.NumberColumn(format="%.1f"),
