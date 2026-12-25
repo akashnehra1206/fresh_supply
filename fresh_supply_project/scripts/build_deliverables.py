@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 from pathlib import Path
-from statistics import mean
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
 from docx import Document
 from docx.enum.section import WD_SECTION
@@ -17,7 +20,6 @@ from pptx.util import Inches as PptInches, Pt as PptPt
 from src.data_generator import CATEGORIES, PRODUCTS, REGIONS, generate_suppliers
 from src.scoring import DEFAULT_WEIGHTS, DIMENSION_LABELS, calculate_scores
 
-ROOT = Path(__file__).resolve().parents[1]
 DOCX_PATH = ROOT / "Fresh_Supply_Project_Documentation.docx"
 PPTX_PATH = ROOT / "Fresh_Supply_Group_Assignment_Presentation.pptx"
 
