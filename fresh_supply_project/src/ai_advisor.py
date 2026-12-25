@@ -436,6 +436,32 @@ def _gemini_agent_answer(prompt: str, data: pd.DataFrame) -> str:
             store=False,
         )
 
+    # If the model asks for more tools after the bounded call budget, return
+    # an explicit result and ask for a final answer without exposing further tools.
+    pending_steps = [
+        step for step in getattr(interaction, "steps", [])
+        if getattr(step, "type", None) == "function_call"
+    ]
+    if pending_steps:
+        history.extend(interaction.steps)
+        limit_results = [
+            {
+                "type": "function_result",
+                "name": str(step.name),
+                "call_id": step.id,
+                "result": json.dumps({
+                    "notice": "The read-only tool-call budget for this answer has been reached. Answer using the evidence already returned and state any remaining uncertainty."
+                }),
+            }
+            for step in pending_steps
+        ]
+        history.extend(limit_results)
+        interaction = client.interactions.create(
+            model=model,
+            input=history,
+            store=False,
+        )
+
     answer = getattr(interaction, "output_text", None)
     if not answer:
         for step in reversed(getattr(interaction, "steps", [])):
