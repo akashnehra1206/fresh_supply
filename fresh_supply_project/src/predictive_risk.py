@@ -112,10 +112,10 @@ def generate_phase3_validation_history(
                 continue
             current = values[local_index]
             deteriorates = (
-                (future[:, 5].max() - current[5] >= 5.0)
-                or (current[0] - future[:, 0].min() >= 4.0)
-                or (current[1] - future[:, 1].min() >= 4.0)
-                or (future[:, 3].max() - current[3] >= 0.60)
+                (future[:, 5].max() - current[5] >= 4.0)
+                or (current[0] - future[:, 0].min() >= 3.2)
+                or (current[1] - future[:, 1].min() >= 3.2)
+                or (future[:, 3].max() - current[3] >= 0.45)
             )
             history.loc[row_index, "deterioration_90d"] = int(deteriorates)
 
@@ -159,6 +159,7 @@ def build_predictive_risk_demo(seed: int = PHASE3_SEED) -> dict[str, Any]:
 
     latest = history[history["period_index"].eq(LATEST_PERIOD_INDEX)].copy()
     latest["deterioration_probability_90d"] = model.predict_proba(latest[FEATURE_COLUMNS].astype(float))[:, 1]
+    latest["deterioration_probability_pct"] = (latest["deterioration_probability_90d"] * 100).round(1)
     latest["risk_band"] = pd.cut(
         latest["deterioration_probability_90d"],
         bins=[-0.001, 0.35, 0.65, 1.001],
@@ -183,7 +184,7 @@ def build_predictive_risk_demo(seed: int = PHASE3_SEED) -> dict[str, Any]:
         "model_name": "Standardised logistic regression",
         "horizon_months": 3,
         "target_definition": (
-            "A deterioration event within the next three periods: risk exposure rises by at least 5 points, "
-            "financial stability or delivery falls by at least 4 points, or average delay rises by at least 0.60 days."
+            "A deterioration event within the next three periods: risk exposure rises by at least 4 points, "
+            "financial stability or delivery falls by at least 3.2 points, or average delay rises by at least 0.45 days."
         ),
     }
