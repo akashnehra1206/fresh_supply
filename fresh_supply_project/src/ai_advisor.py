@@ -44,6 +44,8 @@ def build_supplier_context(
         for word in words:
             if len(word) > 4 and word.endswith("ies"):
                 word = word[:-3] + "y"
+            elif len(word) > 4 and word.endswith("oes"):
+                word = word[:-2]
             elif len(word) > 3 and word.endswith("s"):
                 word = word[:-1]
             normalised.append(word)
