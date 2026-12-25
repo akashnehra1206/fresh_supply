@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from typing import Any
 
 import pandas as pd
@@ -37,9 +38,26 @@ def build_supplier_context(
     frame = data.copy()
     q = question.casefold()
 
+    def normalise_phrase(value: str) -> str:
+        words = re.findall(r"[a-z0-9]+", str(value).casefold())
+        normalised = []
+        for word in words:
+            if len(word) > 4 and word.endswith("ies"):
+                word = word[:-3] + "y"
+            elif len(word) > 3 and word.endswith("s"):
+                word = word[:-1]
+            normalised.append(word)
+        return " ".join(normalised)
+
+    q_normalised = f" {normalise_phrase(q)} "
+
+    def mentioned(value: Any) -> bool:
+        phrase = normalise_phrase(str(value))
+        return bool(phrase) and f" {phrase} " in q_normalised
+
     # Narrow evidence to a category or product explicitly named by the user.
-    category_match = next((c for c in frame["category"].dropna().unique() if str(c).casefold() in q), None)
-    product_match = next((p for p in frame["product"].dropna().unique() if str(p).casefold() in q), None)
+    category_match = next((c for c in frame["category"].dropna().unique() if mentioned(c)), None)
+    product_match = next((p for p in frame["product"].dropna().unique() if mentioned(p)), None)
     focus = frame
     focus_label = "full supplier universe"
     if category_match:
