@@ -99,6 +99,24 @@ For local Windows use:
 streamlit run app.py
 ```
 
+## Regenerate project deliverables
+
+The PowerPoint presentation, Word project documentation and balanced supplier CSV are generated from the same fixed-seed 120-supplier dataset.
+
+From the `fresh_supply_project` directory, install the document-generation packages and run:
+
+```bash
+python -m pip install python-docx python-pptx pandas numpy
+python scripts/build_deliverables.py
+```
+
+This writes:
+- `data/suppliers.csv`
+- `Fresh_Supply_Group_Assignment_Presentation.pptx`
+- `Fresh_Supply_Project_Documentation.docx`
+
+The GitHub Actions workflow `.github/workflows/build-fresh-supply-deliverables.yml` also regenerates and commits these files when the 120-supplier assignment branch is updated.
+
 ## Run tests
 
 ```bash
@@ -117,6 +135,8 @@ fresh_supply_project/
 ├── data/
 │   ├── suppliers.csv
 │   └── data_dictionary.csv
+├── scripts/
+│   └── build_deliverables.py
 ├── src/
 │   ├── __init__.py
 │   ├── data_generator.py
