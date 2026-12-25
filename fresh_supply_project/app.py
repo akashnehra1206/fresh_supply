@@ -14,6 +14,11 @@ import plotly.graph_objects as go
 import streamlit as st
 
 ROOT = Path(__file__).parent
+
+
+@st.cache_data(ttl=900, show_spinner=False)
+def cached_disruption_articles(topic: str, time_window: str) -> pd.DataFrame:
+    return fetch_disruption_articles(topic, time_window)
 sys.path.insert(0, str(ROOT))
 
 from src.data_generator import CATEGORIES, REGIONS, generate_suppliers
@@ -864,12 +869,12 @@ elif page == "Disruption monitor":
     )
     refresh_col, source_col = st.columns([1, 3])
     if refresh_col.button("Refresh news signals", type="primary", use_container_width=True):
-        fetch_disruption_articles.clear()
+        cached_disruption_articles.clear()
         st.rerun()
     source_col.caption("External source: GDELT Project · Results are cached for 15 minutes to keep the app responsive.")
     try:
         with st.spinner("Checking recent news coverage…"):
-            articles = fetch_disruption_articles(topic, time_window)
+            articles = cached_disruption_articles(topic, time_window)
         if articles.empty:
             st.info("No matching articles were returned for this topic and time window. Try a wider time range or All signals.")
         else:
