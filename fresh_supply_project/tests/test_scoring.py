@@ -223,7 +223,9 @@ def test_commercial_sourcing_gates_respect_volume_price_and_cold_chain():
     from src.decision_engine import recommend_suppliers
 
     df = calculate_scores(generate_suppliers(600, 42), DEFAULT_WEIGHTS)
-    candidate = df[df["category"] == "Vegetables"].iloc[0]
+    vegetable_rows = df[df["category"] == "Vegetables"]
+    first_product = str(vegetable_rows.iloc[0]["product"])
+    candidate = vegetable_rows[vegetable_rows["product"] == first_product].iloc[0]
     shortlist, summary = recommend_suppliers(
         df,
         category="Vegetables",
@@ -285,7 +287,9 @@ def test_ai_supplier_search_can_apply_commercial_eligibility_gates():
     from src.ai_advisor import execute_advisor_tool
 
     df = calculate_scores(generate_suppliers(600, 42), DEFAULT_WEIGHTS)
-    candidate = df[df["category"] == "Vegetables"].iloc[0]
+    vegetable_rows = df[df["category"] == "Vegetables"]
+    first_product = str(vegetable_rows.iloc[0]["product"])
+    candidate = vegetable_rows[vegetable_rows["product"] == first_product].iloc[0]
     result = execute_advisor_tool(
         "search_suppliers",
         {
