@@ -14,11 +14,6 @@ import plotly.graph_objects as go
 import streamlit as st
 
 ROOT = Path(__file__).parent
-
-
-@st.cache_data(ttl=900, show_spinner=False)
-def cached_disruption_articles(topic: str, time_window: str) -> pd.DataFrame:
-    return fetch_disruption_articles(topic, time_window)
 sys.path.insert(0, str(ROOT))
 
 from src.data_generator import CATEGORIES, REGIONS, generate_suppliers
@@ -28,6 +23,11 @@ from src.decision_engine import assess_perishability, build_award_pack, build_ri
 from src.document_intelligence import build_document_context, extract_document_text
 from src.esg_engine import rank_sustainable_suppliers
 from src.disruption_monitor import fetch_disruption_articles
+
+
+@st.cache_data(ttl=900, show_spinner=False)
+def cached_disruption_articles(topic: str, time_window: str) -> pd.DataFrame:
+    return fetch_disruption_articles(topic, time_window)
 
 st.set_page_config(
     page_title="Fresh Supply | Procurement Intelligence",
