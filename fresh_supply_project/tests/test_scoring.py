@@ -47,3 +47,13 @@ def test_ai_context_filters_requested_category():
     assert context["scope"] == "category: Vegetables"
     assert context["supplier_count_in_scope"] == int((df["category"] == "Vegetables").sum())
     assert all(row["category"] == "Vegetables" for row in context["supplier_evidence"])
+
+def test_ai_context_matches_singular_product_names():
+    import json
+    from src.ai_advisor import build_supplier_context
+
+    df = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
+    context = json.loads(build_supplier_context(df, DEFAULT_WEIGHTS, "Balanced", "Find tomato suppliers"))
+    assert context["scope"] == "product: Tomatoes"
+    assert context["supplier_count_in_scope"] == int((df["product"] == "Tomatoes").sum())
+    assert all(row["product"] == "Tomatoes" for row in context["supplier_evidence"])
