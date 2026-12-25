@@ -91,3 +91,31 @@ fresh_supply_project/
 - ESG, food-safety, ethical-labour and certification fields are illustrative flags, not audit evidence.
 - This prototype does not approve suppliers, award contracts or replace procurement due diligence.
 - Codespaces and other hosted development environments have usage and inactivity limits; the forwarded development app is not permanent production hosting.
+
+
+## AI Procurement Advisor
+
+The AI Advisor is an optional assistant grounded in the active supplier dataset and scorecard. It can explain rankings, compare suppliers, discuss category shortlists and interpret the separate risk indicators.
+
+- Default provider: Gemini Interactions API using `gemini-4-hydrogen`.
+- Optional provider: OpenAI Responses API when an OpenAI key is configured.
+- The app sends a compact set of supplier evidence, current score weights and recent chat turns. It does not send the full dataset by default.
+- Gemini requests use `store=False`.
+- The assistant is instructed to distinguish synthetic data, model output and assumptions. It must not claim live supplier, weather, price, geopolitical or audit information.
+- AI recommendations are decision support, not supplier approval or procurement authority.
+
+### Configure API keys safely in GitHub Codespaces
+
+Do not paste API keys into source files, notebooks, chat messages, screenshots or Git commits.
+
+1. Revoke any API key that has been exposed, then generate a replacement.
+2. In GitHub, open **Settings → Codespaces → Codespaces secrets**.
+3. Add a secret named `GEMINI_API_KEY` and restrict repository access to `akashnehra1206/fresh_supply`.
+4. Optionally add `OPENAI_API_KEY` for the OpenAI provider.
+5. Optionally set `GEMINI_MODEL` or `OPENAI_MODEL` as Codespaces secrets to override defaults.
+6. Restart or recreate the Codespace so the process receives the updated secrets.
+7. Reinstall packages with `python -m pip install -r requirements.txt`.
+
+The Gemini model default is `gemini-4-hydrogen`. The OpenAI model default is `gpt-6.2-sol`; model access depends on the API project and may be changed with `OPENAI_MODEL`.
+
+API usage may incur charges or be subject to provider free-tier quotas and data-handling terms. Use only synthetic or approved data in the academic demo.
