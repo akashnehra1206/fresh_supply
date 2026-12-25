@@ -10,6 +10,7 @@ from src.data_generator import generate_suppliers
 from src.scoring import DEFAULT_WEIGHTS, calculate_scores
 from src.esg_engine import rank_sustainable_suppliers
 from src.disruption_monitor import classify_attention, fetch_disruption_articles
+from src.decision_engine import assess_perishability
 
 
 def test_esg_ranking_creates_separate_environmental_and_ethical_scores():
@@ -97,3 +98,26 @@ def test_disruption_feed_rejects_invalid_topic_and_timespan():
         fetch_disruption_articles("Not a topic", "7d")
     with pytest.raises(ValueError):
         fetch_disruption_articles("All signals", "30d")
+
+
+
+def test_perishability_planner_applies_configurable_cold_chain_allowance():
+    frame = calculate_scores(generate_suppliers(120, 42), DEFAULT_WEIGHTS)
+    penalised = assess_perishability(
+        frame, "Vegetables", "Tomatoes", 500, 10, 2, 5,
+        cold_chain_penalty_max_days=1.5,
+    )
+    no_penalty = assess_perishability(
+        frame, "Vegetables", "Tomatoes", 500, 10, 2, 5,
+        cold_chain_penalty_max_days=0,
+    )
+    merged = penalised[["supplier_id", "cold_chain_penalty_days", "remaining_shelf_life_at_receipt_days"]].merge(
+        no_penalty[["supplier_id", "remaining_shelf_life_at_receipt_days"]],
+        on="supplier_id",
+        suffixes=("_penalised", "_baseline"),
+    )
+    assert merged["cold_chain_penalty_days"].between(0, 1.5).all()
+    assert (
+        merged["remaining_shelf_life_at_receipt_days_baseline"]
+        - merged["remaining_shelf_life_at_receipt_days_penalised"]
+    ).round(2).equals(merged["cold_chain_penalty_days"].round(2))
