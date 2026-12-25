@@ -40,7 +40,7 @@ Fresh Supply is intended to support five practical jobs:
 
 ### Balanced 120-supplier synthetic universe
 
-The application generates **120 reproducible fictional supplier records** using a stratified design. The sample deliberately keeps the assignment's requested size while broadening the supplier mix. It covers all 6 regions and all 6 categories, with exactly 20 suppliers in each region and category; all 24 product types appear exactly 5 times; all 6 supplier profiles appear exactly 20 times. Every one of the 36 region-category combinations has at least 3 suppliers (most have 3, with a balanced subset of combinations represented by 5 suppliers). This gives breadth without inflating the supplier count. The data includes:
+The application generates **120 reproducible fictional supplier records** using a stratified design. The sample deliberately keeps the assignment's requested size while broadening the supplier mix. It covers all 6 regions and all 6 categories, with exactly 20 suppliers in each region and category; all 24 product types appear exactly 5 times; all 6 supplier profiles appear exactly 20 times. Every one of the 36 region-category combinations has 3 or 4 suppliers. This gives breadth without inflating the supplier count. The data includes:
 
 - Supplier performance: quality, delivery, financial stability, price competitiveness, sustainability and certification scores.
 - Commercial fit: illustrative USD/kg price, minimum order quantity, monthly capacity and payment terms.
@@ -111,15 +111,23 @@ pytest -q
 fresh_supply_project/
 ├── app.py
 ├── requirements.txt
-├── README.md\n├── Fresh_Supply_Project_Documentation.docx\n├── Fresh_Supply_Group_Assignment_Presentation.pptx
+├── README.md
+├── Fresh_Supply_Project_Documentation.docx
+├── Fresh_Supply_Group_Assignment_Presentation.pptx
 ├── data/
-│   └── suppliers.csv
+│   ├── suppliers.csv
+│   └── data_dictionary.csv
 ├── src/
 │   ├── __init__.py
 │   ├── data_generator.py
-│   └── scoring.py
+│   ├── scoring.py
+│   ├── esg_engine.py
+│   ├── disruption_monitor.py
+│   ├── ai_advisor.py
+│   └── decision_engine.py
 └── tests/
-    └── test_scoring.py
+    ├── test_scoring.py
+    └── test_esg_and_disruption.py
 ```
 
 ## Additional decision-support capabilities
