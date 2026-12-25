@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import io
+import json
 import os
 import sys
 from typing import Any
@@ -18,6 +19,8 @@ sys.path.insert(0, str(ROOT))
 from src.data_generator import CATEGORIES, REGIONS, generate_suppliers
 from src.scoring import DEFAULT_WEIGHTS, DIMENSION_LABELS, calculate_scores
 from src.ai_advisor import ask_procurement_advisor, build_supplier_context
+from src.decision_engine import assess_perishability, build_award_pack, build_risk_watchlist, recommend_suppliers
+from src.document_intelligence import build_document_context, extract_document_text
 
 st.set_page_config(
     page_title="Fresh Supply | Procurement Intelligence",
@@ -304,6 +307,10 @@ page = st.sidebar.radio(
     [
         "Executive cockpit",
         "AI Procurement Advisor",
+        "Smart sourcing studio",
+        "Perishability planner",
+        "Risk watchlist",
+        "Document intelligence",
         "Supplier 360°",
         "Supplier directory",
         "Smart scorecard",
@@ -471,6 +478,241 @@ elif page == "AI Procurement Advisor":
     st.caption(
         "Privacy and integrity: Gemini requests use store=False. Only the compact supplier evidence needed for the question and recent chat turns are sent to the selected provider. The underlying dataset is synthetic; do not upload confidential supplier data without approval."
     )
+
+elif page == "Smart sourcing studio":
+    hero(
+        "Guided procurement workflow",
+        "Build an explainable supplier shortlist.",
+        "Set buyer requirements, apply transparent eligibility gates, compare eligible suppliers and prepare a human-review award pack.",
+    )
+    left, right = st.columns([1, 1])
+    with left:
+        category = st.selectbox("Product category", CATEGORIES, key="studio_category")
+        products = sorted(raw.loc[raw["category"] == category, "product"].dropna().unique().tolist())
+        product_choice = st.selectbox("Product / SKU group", ["All products"] + products, key="studio_product")
+        risk_ceiling = st.slider("Maximum risk exposure score", 0, 100, 60, key="studio_risk")
+        min_quality = st.slider("Minimum quality score", 0, 100, 70, key="studio_quality")
+    with right:
+        min_delivery = st.slider("Minimum delivery score", 0, 100, 70, key="studio_delivery")
+        require_food = st.checkbox("Require positive food-safety indicator", value=False, key="studio_food")
+        require_ethics = st.checkbox("Require positive ethical-labour indicator", value=False, key="studio_ethics")
+        top_n = st.slider("Shortlist size", 1, 10, 5, key="studio_count")
+    shortlist, criteria = recommend_suppliers(
+        scored,
+        category=category,
+        product=None if product_choice == "All products" else product_choice,
+        risk_ceiling=risk_ceiling,
+        min_quality=min_quality,
+        min_delivery=min_delivery,
+        require_food_safety=require_food,
+        require_ethical_labour=require_ethics,
+        top_n=top_n,
+    )
+    eligible_count = criteria["eligible_count"]
+    metric_cols = st.columns(3)
+    metric_cols[0].metric("Suppliers in category", criteria["category_count_before_gates"])
+    metric_cols[1].metric("Eligible after buyer gates", eligible_count)
+    metric_cols[2].metric("Shortlisted", len(shortlist))
+    st.caption("The shortlist uses your active six-dimension scorecard, then lower modelled risk as a tie-breaker. Eligibility gates are visible above.")
+    if shortlist.empty:
+        st.warning("No suppliers meet all selected requirements. Relax one or more gates or review the source data.")
+    else:
+        shown_cols = [
+            "shortlist_position", "supplier_id", "supplier_name", "country",
+            "composite_score", "quality_score", "delivery_score",
+            "price_competitiveness", "risk_score", "risk_level", "selection_notes",
+        ]
+        st.dataframe(
+            shortlist[shown_cols],
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "composite_score": st.column_config.ProgressColumn("Overall score", min_value=0, max_value=100, format="%.1f"),
+                "risk_score": st.column_config.ProgressColumn("Risk exposure", min_value=0, max_value=100, format="%.1f"),
+            },
+        )
+        selected_ids = st.multiselect(
+            "Select suppliers for the decision pack",
+            options=shortlist["supplier_id"].astype(str).tolist(),
+            default=shortlist.head(min(3, len(shortlist)))["supplier_id"].astype(str).tolist(),
+            format_func=lambda sid: f"{sid} · {shortlist.loc[shortlist['supplier_id'].astype(str) == sid, 'supplier_name'].iloc[0]}",
+            key="studio_award_selection",
+        )
+        chosen = shortlist[shortlist["supplier_id"].astype(str).isin(selected_ids)].copy()
+        award_pack = build_award_pack(chosen, criteria)
+        if chosen.empty:
+            st.info("Select at least one supplier to prepare a decision pack.")
+        else:
+            st.markdown("### Decision pack")
+            recommended_names = ", ".join(award_pack["recommended_supplier_names"]) or "None"
+            card_note(
+                "Recommended for human review",
+                f"{recommended_names}. This is a shortlist recommendation only. No supplier is approved or awarded.",
+                "green",
+            )
+            st.download_button(
+                "Download decision pack (JSON)",
+                data=json.dumps(award_pack, indent=2, default=str).encode("utf-8"),
+                file_name="fresh_supply_supplier_decision_pack.json",
+                mime="application/json",
+            )
+            st.dataframe(pd.DataFrame({"Required human checks": award_pack["required_human_checks"]), use_container_width=True, hide_index=True)
+            provider_options = (["Gemini"] if os.getenv("GEMINI_API_KEY") else []) + (["OpenAI"] if os.getenv("OPENAI_API_KEY") else [])
+            if provider_options and st.button("Ask AI to explain this shortlist", type="primary"):
+                context = build_supplier_context(scored, weights, st.session_state.scenario, f"{category} {product_choice}")
+                context = json.dumps({"supplier_evidence": json.loads(context), "decision_pack": award_pack}, default=str)
+                with st.spinner("Preparing an evidence-based sourcing rationale…"):
+                    answer = ask_procurement_advisor(
+                        "Explain this shortlist, compare the selected suppliers' strengths and trade-offs, and give a practical due-diligence checklist. Do not invent capacity, prices or live facts.",
+                        context,
+                        [],
+                        provider_options[0],
+                    )
+                st.markdown("### AI sourcing rationale")
+                st.markdown(answer)
+            elif not provider_options:
+                st.caption("Configure GEMINI_API_KEY or OPENAI_API_KEY to generate an AI explanation. The shortlist itself works without an API key.")
+
+elif page == "Perishability planner":
+    hero(
+        "Freshness & service planning",
+        "Protect shelf life before placing an order.",
+        "Combine buyer-provided demand, shelf-life and transit assumptions with the synthetic supplier delivery indicators to compare freshness buffers.",
+    )
+    p1, p2 = st.columns(2)
+    with p1:
+        category = st.selectbox("Product category", CATEGORIES, key="fresh_category")
+        products = sorted(raw.loc[raw["category"] == category, "product"].dropna().unique().tolist())
+        product = st.selectbox("Product", products, key="fresh_product")
+        demand = st.number_input("Expected daily demand (units)", min_value=1.0, value=500.0, step=50.0)
+    with p2:
+        shelf = st.number_input("Remaining shelf life at dispatch (days)", min_value=1.0, value=10.0, step=0.5)
+        transit = st.number_input("Planned transit time (days)", min_value=0.0, value=2.0, step=0.5)
+        cover = st.number_input("Required sales cover after receipt (days)", min_value=1.0, value=5.0, step=0.5)
+    results = assess_perishability(scored, category, product, demand, shelf, transit, cover)
+    st.markdown("")
+    if results.empty:
+        st.warning("No suppliers found for this product.")
+    else:
+        viable = int(results["freshness_status"].eq("Viable").sum())
+        tight = int(results["freshness_status"].eq("Tight").sum())
+        infeasible = int(results["freshness_status"].eq("Infeasible").sum())
+        k1, k2, k3, k4 = st.columns(4)
+        k1.metric("Suppliers assessed", len(results))
+        k2.metric("Viable freshness buffer", viable)
+        k3.metric("Tight buffer", tight)
+        k4.metric("Insufficient buffer", infeasible)
+        st.caption("Expected arrival days = buyer transit assumption + supplier's synthetic average delay. This is a deterministic sensitivity check, not a demand forecast or spoilage prediction.")
+        chart = px.bar(
+            results.sort_values("freshness_buffer_days"),
+            x="freshness_buffer_days",
+            y="supplier_name",
+            orientation="h",
+            color="freshness_status",
+            color_discrete_map={"Viable": "#4b9b70", "Tight": "#e1ad4e", "Infeasible": "#cb685d"},
+            labels={"freshness_buffer_days": "Freshness buffer after target cover (days)", "supplier_name": "Supplier"},
+        )
+        chart.update_layout(**PLOT_LAYOUT, height=430, yaxis_title=None, legend=dict(orientation="h", y=-.12))
+        st.plotly_chart(chart, use_container_width=True)
+        view_cols = [
+            "supplier_id", "supplier_name", "country", "composite_score", "risk_level",
+            "on_time_delivery_pct", "avg_delay_days", "expected_arrival_days",
+            "remaining_shelf_life_at_receipt_days", "freshness_buffer_days",
+            "estimated_cover_units", "cover_gap_units", "freshness_status",
+            "planning_priority_score",
+        ]
+        st.dataframe(results[view_cols], use_container_width=True, hide_index=True)
+        st.download_button(
+            "Download freshness assessment",
+            data=results[view_cols].to_csv(index=False).encode("utf-8"),
+            file_name="fresh_supply_perishability_assessment.csv",
+            mime="text/csv",
+        )
+        st.info("Planning inputs are user assumptions. Supplier delay and on-time indicators are synthetic. Validate actual shelf life, temperature logs, transit plans and receiving conditions before procurement.")
+
+elif page == "Risk watchlist":
+    hero(
+        "Operational controls",
+        "Turn risk indicators into a review queue.",
+        "A transparent, rule-based early-warning watchlist using the available supplier risk and service indicators. It is not a trained predictive model or a live external risk feed.",
+    )
+    r1, r2, r3 = st.columns(3)
+    risk_limit = r1.slider("Risk review threshold", 0, 100, 40, key="watch_risk")
+    min_otif = r2.slider("Minimum on-time indicator (%)", 50, 100, 80, key="watch_otif")
+    delay_limit = r3.slider("Maximum average delay indicator (days)", 0.0, 5.0, 2.0, 0.25, key="watch_delay")
+    watch = build_risk_watchlist(scored, risk_limit, min_otif, delay_limit)
+    w1, w2, w3 = st.columns(3)
+    w1.metric("Suppliers flagged", len(watch))
+    w2.metric("High-priority reviews", int(watch["severity"].eq("High").sum()) if len(watch) else 0)
+    w3.metric("Medium-priority reviews", int(watch["severity"].eq("Medium").sum()) if len(watch) else 0)
+    if watch.empty:
+        st.success("No suppliers meet the current watchlist rules.")
+    else:
+        st.dataframe(watch, use_container_width=True, hide_index=True)
+        st.download_button(
+            "Download risk review queue",
+            data=watch.to_csv(index=False).encode("utf-8"),
+            file_name="fresh_supply_risk_watchlist.csv",
+            mime="text/csv",
+        )
+        providers = (["Gemini"] if os.getenv("GEMINI_API_KEY") else []) + (["OpenAI"] if os.getenv("OPENAI_API_KEY") else [])
+        if providers and st.button("Generate AI mitigation action plan", type="primary"):
+            context = json.dumps({
+                "data_notice": "All underlying supplier data is synthetic.",
+                "watchlist_rules": {"risk_threshold": risk_limit, "minimum_on_time_pct": min_otif, "maximum_average_delay_days": delay_limit},
+                "watchlist": watch.head(25).to_dict(orient="records"),
+            }, default=str)
+            with st.spinner("Drafting risk mitigation actions…"):
+                answer = ask_procurement_advisor(
+                    "Create a prioritised mitigation action plan for this watchlist. For each flag, explain the evidence, propose practical checks or mitigations, assign an appropriate owner role and urgency. Do not claim a disruption is occurring.",
+                    context,
+                    [],
+                    providers[0],
+                )
+            st.markdown("### AI mitigation plan")
+            st.markdown(answer)
+        elif not providers:
+            st.caption("Add an AI API key to generate a mitigation plan. The rule-based watchlist works without AI.")
+
+elif page == "Document intelligence":
+    hero(
+        "Supplier document review",
+        "Extract evidence from supplier documents.",
+        "Review quotations, certificates and contracts by extracting text locally and asking AI to summarise claims, gaps and questions for procurement review.",
+    )
+    st.warning("Only upload documents you are authorised to process. Extracted text will be sent to the selected AI provider only after you explicitly confirm below. Do not upload confidential personal data or commercially sensitive documents without approval.")
+    upload = st.file_uploader("Upload supplier document", type=["pdf", "docx", "txt", "md", "csv"], key="supplier_doc")
+    if upload:
+        try:
+            extracted, metadata = extract_document_text(upload.name, upload.getvalue())
+            st.success(f"Extracted {metadata['characters_extracted']:,} characters from {upload.name}.")
+            st.caption(f"Format: {metadata['file_type']} · Size: {metadata['file_size_bytes']:,} bytes · Text truncated: {'Yes' if metadata['truncated'] else 'No'}")
+            with st.expander("Preview extracted document text", expanded=True):
+                st.text(extracted[:6000])
+                if len(extracted) > 6000:
+                    st.caption("Preview limited to the first 6,000 characters. The AI context is limited to 18,000 characters.")
+            provider_options = (["Gemini"] if os.getenv("GEMINI_API_KEY") else []) + (["OpenAI"] if os.getenv("OPENAI_API_KEY") else [])
+            if not provider_options:
+                st.info("Configure GEMINI_API_KEY or OPENAI_API_KEY in Codespaces secrets to enable document analysis.")
+            permitted = st.checkbox("I confirm I am authorised to send this extracted text to the selected AI provider.", key="doc_consent")
+            if permitted and provider_options and st.button("Analyse supplier document with AI", type="primary"):
+                doc_context = build_document_context(upload.name, extracted, metadata)
+                question = (
+                    "Review the uploaded supplier document. Extract: (1) supplier identity and document type, "
+                    "(2) key commercial, delivery, quality, certification and validity claims found in the text, "
+                    "(3) missing information, ambiguous terms and potential inconsistencies, "
+                    "(4) questions procurement should ask, and (5) a checklist before relying on this document. "
+                    "Do not state that a certificate, claim or clause is legally valid or independently verified. "
+                    "Cite short phrases or section headings from the supplied text where possible."
+                )
+                with st.spinner("Reviewing extracted document text…"):
+                    answer = ask_procurement_advisor(question, doc_context, [], provider_options[0])
+                st.markdown("### AI document review")
+                st.markdown(answer)
+        except Exception as exc:
+            st.error(f"Document could not be processed: {exc}")
+    else:
+        st.caption("Supported formats: searchable PDF, DOCX, TXT, Markdown and CSV. Scanned image-only PDFs require OCR and are not processed by this prototype.")
 
 elif page == "Supplier 360°":
     hero("Supplier intelligence", "Understand the supplier behind the score.", "Explore performance, operational indicators and modelled risk in one structured profile.")
