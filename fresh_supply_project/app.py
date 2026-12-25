@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import io
+import os
 import sys
 from typing import Any
 
@@ -16,6 +17,7 @@ sys.path.insert(0, str(ROOT))
 
 from src.data_generator import CATEGORIES, REGIONS, generate_suppliers
 from src.scoring import DEFAULT_WEIGHTS, DIMENSION_LABELS, calculate_scores
+from src.ai_advisor import ask_procurement_advisor, build_supplier_context
 
 st.set_page_config(
     page_title="Fresh Supply | Procurement Intelligence",
@@ -301,6 +303,7 @@ page = st.sidebar.radio(
     "Navigate",
     [
         "Executive cockpit",
+        "AI Procurement Advisor",
         "Supplier 360°",
         "Supplier directory",
         "Smart scorecard",
@@ -388,6 +391,86 @@ if page == "Executive cockpit":
     if len(data):
         display_table(supplier_view(data.nsmallest(10, "rank")), 390)
         export_controls(data, "fresh_supply_executive_portfolio.xlsx")
+
+elif page == "AI Procurement Advisor":
+    hero(
+        "AI decision support",
+        "Ask better sourcing questions.",
+        "A procurement copilot grounded in the current supplier dataset, scoring weights and risk indicators. It explains trade-offs; it does not replace due diligence.",
+    )
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    openai_key = os.getenv("OPENAI_API_KEY", "").strip()
+    providers = []
+    if gemini_key:
+        providers.append("Gemini")
+    if openai_key:
+        providers.append("OpenAI")
+
+    top_a, top_b = st.columns([2, 1])
+    with top_a:
+        st.markdown("**What can I help you decide?**")
+        st.caption("Ask about supplier shortlists, scoring trade-offs, risk exposure, category sourcing or a disruption scenario.")
+    with top_b:
+        if providers:
+            provider = st.selectbox("AI provider", providers, index=0)
+        else:
+            provider = "Gemini"
+            st.info("AI is not connected yet. Add the Gemini secret in GitHub Codespaces settings, then restart this Codespace.")
+
+    sample_cols = st.columns(3)
+    prompts = [
+        "Which three suppliers should we shortlist for vegetables, and why?",
+        "Compare the strongest quality and cost trade-offs in the supplier universe.",
+        "Which suppliers deserve a continuity review based on the modelled risk data?",
+    ]
+    for col, prompt_text in zip(sample_cols, prompts):
+        if col.button(prompt_text, use_container_width=True):
+            st.session_state["advisor_prompt"] = prompt_text
+
+    if "advisor_history" not in st.session_state:
+        st.session_state.advisor_history = []
+    for message in st.session_state.advisor_history:
+        with st.chat_message(message["role"], avatar="🌿" if message["role"] == "assistant" else "🧑"):
+            st.markdown(message["content"])
+
+    if not providers:
+        st.markdown("")
+        card_note(
+            "Secure setup required",
+            "Configure GEMINI_API_KEY as a Codespaces secret. An OpenAI secret is optional. Never paste either key into this chat, application code or a Git commit.",
+            "amber",
+        )
+        st.markdown("[Open GitHub Codespaces secret settings](https://github.com/settings/codespaces)")
+    else:
+        pending_prompt = st.session_state.pop("advisor_prompt", None)
+        user_prompt = st.chat_input("Ask Fresh Supply's Procurement Advisor…")
+        if pending_prompt and not user_prompt:
+            user_prompt = pending_prompt
+        if user_prompt:
+            st.session_state.advisor_history.append({"role": "user", "content": user_prompt})
+            with st.chat_message("user", avatar="🧑"):
+                st.markdown(user_prompt)
+            try:
+                evidence = build_supplier_context(scored, weights, st.session_state.scenario, user_prompt)
+                with st.chat_message("assistant", avatar="🌿"):
+                    with st.spinner(f"Analysing supplier evidence with {provider}…"):
+                        answer = ask_procurement_advisor(
+                            question=user_prompt,
+                            context=evidence,
+                            history=st.session_state.advisor_history[:-1],
+                            provider=provider,
+                        )
+                    st.markdown(answer)
+                st.session_state.advisor_history.append({"role": "assistant", "content": answer})
+            except Exception as exc:
+                message = str(exc)
+                if "API_KEY" in message:
+                    message = "The selected provider's API key is not available. Check the Codespaces secret name and restart the Codespace."
+                st.error(f"Advisor could not complete this request: {message}")
+                st.session_state.advisor_history.pop()
+    st.caption(
+        "Privacy and integrity: Gemini requests use store=False. Only the compact supplier evidence needed for the question and recent chat turns are sent to the selected provider. The underlying dataset is synthetic; do not upload confidential supplier data without approval."
+    )
 
 elif page == "Supplier 360°":
     hero("Supplier intelligence", "Understand the supplier behind the score.", "Explore performance, operational indicators and modelled risk in one structured profile.")
