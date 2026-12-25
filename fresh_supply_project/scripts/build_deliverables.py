@@ -351,7 +351,7 @@ def build_docx(frame):
     for left, right in [
         ("AI tool(s)", "ChatGPT (OpenAI) was used during application development and preparation of project materials. Add any other tools actually used by group members."),
         ("Purpose", "Support for code changes, test-case drafting, project documentation and presentation updates."),
-        ("Verification", "Dataset size and coverage were checked against the generator and exported CSV. Scorecard calculations and new ESG/news functions were checked using automated tests. Synthetic outputs are labelled as synthetic; external headlines must be verified with the publisher and relevant supplier."),
+        ("Verification", "The 120-row core dataset and separate 1,800-row Phase 3 panel were checked against their generators and exported CSVs. Automated tests cover scorecard calculations, ESG ranking, supplier-level holdout design, predictive outputs, headline matching, weather parsing and cold-chain calculations. Model metrics are identified as synthetic demonstrations; external news and weather signals require source and supplier verification."),
         ("Ownership statement", "The group reviewed the application and materials and is responsible for its own analysis, judgments and recommendations. Confirm this statement reflects the group's actual work."),
     ]:
         cells = disclosure.add_row().cells
