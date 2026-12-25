@@ -1,0 +1,121 @@
+supplier_id,supplier_name,region,country,category,product,quality_score,delivery_score,financial_stability,price_competitiveness,sustainability_score,certification_score,price_index,on_time_delivery_pct,rejection_rate_pct,avg_delay_days,carbon_kg_per_tonne,ethical_labour_verified,food_safety_verified,certifications,geopolitical_risk,climate_risk,currency_risk,regulatory_risk,logistics_risk,risk_score,risk_level,data_type
+SUP-001,Green Produce 001,Africa,Kenya,Fish,Tilapia,74.9,82.2,50.3,58.8,48.1,64.5,98.0,82.2,7.32,1.44,53.7,1,0,HACCP; Fairtrade; GLOBALG.A.P.,62.8,41.0,42.9,27.8,35.2,42.4,Medium,Synthetic
+SUP-002,Global Growers 002,South America,Argentina,Fish,Prawns,78.9,81.2,77.4,62.0,73.1,94.1,95.4,79.1,6.12,1.72,70.9,1,1,Organic; Fairtrade; HACCP; ISO 22000,13.9,52.9,34.7,41.5,28.6,34.0,Low,Synthetic
+SUP-003,Valley Growers 003,Europe,Spain,Fish,Prawns,84.5,81.9,79.0,62.0,78.9,50.2,95.4,80.1,5.68,1.28,64.4,1,1,GLOBALG.A.P.,37.9,53.7,50.1,49.9,24.2,42.5,Medium,Synthetic
+SUP-004,Harvest Produce 004,North America,Mexico,Fish,Tilapia,67.5,68.7,64.8,44.6,74.8,68.9,109.4,66.9,10.28,2.63,37.4,1,1,GLOBALG.A.P.; Organic; Fairtrade,43.8,32.6,38.2,45.2,40.4,39.9,Low,Synthetic
+SUP-005,Global Produce 005,Asia,India,Fish,Tuna,74.1,62.3,58.4,48.7,51.6,52.9,106.0,58.7,6.77,3.46,36.7,1,1,Fairtrade; GLOBALG.A.P.,50.1,7.5,45.4,41.6,38.3,35.8,Low,Synthetic
+SUP-006,Harvest Produce 006,Oceania,Fiji,Fish,Salmon,75.4,77.0,88.4,52.0,64.0,52.0,103.4,77.9,7.39,1.62,59.4,1,1,Organic; HACCP,28.0,14.5,48.8,34.7,16.8,27.1,Low,Synthetic
+SUP-007,Green Farms 007,Africa,Morocco,Fruits,Grapes,98.7,99.0,83.3,54.0,63.2,44.5,101.8,95.7,2.37,0.76,39.9,1,0,ISO 22000; HACCP,38.2,50.9,76.1,30.0,23.1,42.2,Medium,Synthetic
+SUP-008,Green Produce 008,South America,Argentina,Fruits,Grapes,65.2,93.4,62.0,38.7,74.3,51.4,114.0,94.9,9.72,0.59,44.2,1,1,HACCP,12.0,55.5,72.8,30.4,14.9,35.2,Low,Synthetic
+SUP-009,Valley Foods 009,Europe,Italy,Fruits,Mangoes,76.9,91.3,80.4,76.7,89.7,71.5,83.6,85.8,5.58,1.79,39.3,1,1,HACCP; Fairtrade,27.9,51.9,35.2,33.1,33.9,36.6,Low,Synthetic
+SUP-010,Valley Fields 010,North America,United States,Fruits,Apples,61.3,60.1,52.6,36.2,47.2,53.4,116.0,54.8,9.05,2.66,49.3,1,1,Fairtrade; Organic; ISO 22000,32.2,38.1,34.2,31.6,47.3,37.0,Low,Synthetic
+SUP-011,Valley Foods 011,Asia,China,Fruits,Apples,97.4,98.3,67.6,66.4,67.9,50.1,91.9,99.5,1.0,1.02,32.2,1,1,Fairtrade,74.8,41.4,23.1,26.6,5.0,35.1,Low,Synthetic
+SUP-012,Golden Farms 012,Oceania,New Zealand,Fruits,Bananas,60.0,88.8,97.6,47.5,48.2,56.8,107.0,95.7,10.04,0.41,65.7,1,1,ISO 22000; GLOBALG.A.P.,30.7,46.7,41.9,19.7,19.0,31.5,Low,Synthetic
+SUP-013,Global Cooperative 013,Africa,Ghana,Vegetables,Potatoes,81.2,82.1,69.5,23.1,75.9,68.5,126.5,88.4,5.8,0.7,25.3,1,1,ISO 22000; GLOBALG.A.P.; Fairtrade,27.0,42.6,50.5,28.8,18.4,32.6,Low,Synthetic
+SUP-014,Global Cooperative 014,South America,Brazil,Vegetables,Leafy greens,89.5,57.8,73.4,62.7,73.0,72.6,94.9,50.8,3.97,3.01,31.0,1,1,GLOBALG.A.P.; Organic; HACCP,58.4,63.7,75.4,45.7,52.4,58.7,Medium,Synthetic
+SUP-015,Golden Fields 015,Europe,Italy,Vegetables,Onions,82.5,85.6,72.2,45.6,86.8,56.8,108.5,84.8,6.3,0.96,69.3,1,0,Organic; ISO 22000; GLOBALG.A.P.,46.5,38.0,20.8,28.5,13.7,30.0,Low,Synthetic
+SUP-016,Valley Growers 016,North America,United States,Vegetables,Onions,80.9,81.6,48.8,47.9,69.7,65.7,106.7,88.0,6.61,1.78,50.9,1,1,HACCP; ISO 22000; Fairtrade,49.6,73.4,42.0,31.5,23.1,44.5,Medium,Synthetic
+SUP-017,Harvest Growers 017,Asia,Vietnam,Vegetables,Potatoes,79.5,88.1,63.7,68.0,67.6,86.5,90.6,84.8,7.64,1.42,42.2,0,1,HACCP; Organic; GLOBALG.A.P.; ISO 22000; Fairtrade,63.9,42.8,39.8,47.6,10.6,40.8,Medium,Synthetic
+SUP-018,Fresh Fields 018,Oceania,Fiji,Vegetables,Potatoes,74.7,80.0,73.8,53.4,48.3,34.0,102.3,78.1,8.91,1.35,56.1,1,0,HACCP; GLOBALG.A.P.,38.5,68.4,31.3,35.8,26.3,40.8,Medium,Synthetic
+SUP-019,Nature Farms 019,Africa,Kenya,Meat,Chicken,53.0,54.7,41.7,55.9,49.9,67.8,100.3,55.5,13.14,3.48,41.0,1,1,ISO 22000; GLOBALG.A.P.; HACCP; Fairtrade,20.4,24.2,39.9,50.1,59.1,38.2,Low,Synthetic
+SUP-020,Nature Fields 020,South America,Peru,Meat,Chicken,73.0,72.6,51.5,62.3,74.9,54.9,95.1,68.3,7.77,2.7,51.2,1,1,GLOBALG.A.P.; HACCP; ISO 22000; Organic,55.1,49.7,43.8,43.2,51.4,49.1,Medium,Synthetic
+SUP-021,Fresh Produce 021,Europe,Netherlands,Meat,Pork,86.8,73.4,79.1,70.2,70.7,72.9,88.8,67.0,5.25,2.21,35.1,1,1,GLOBALG.A.P.; HACCP; ISO 22000; Organic,29.9,45.7,48.5,32.9,45.3,40.3,Medium,Synthetic
+SUP-022,Prime Farms 022,North America,Canada,Meat,Lamb,99.0,99.0,88.9,65.5,92.6,80.3,92.6,95.9,1.48,1.23,52.0,1,1,ISO 22000; Organic; HACCP,5.0,35.3,5.0,15.6,26.0,18.2,Low,Synthetic
+SUP-023,Golden Produce 023,Asia,India,Meat,Chicken,45.2,66.1,91.7,44.9,66.2,53.2,109.1,59.8,13.6,3.0,40.7,1,1,HACCP; GLOBALG.A.P.; ISO 22000,64.3,22.6,22.9,58.0,40.6,42.2,Medium,Synthetic
+SUP-024,Valley Cooperative 024,Oceania,Fiji,Meat,Beef,90.6,91.1,97.9,67.2,74.4,63.0,91.3,92.9,3.01,0.75,45.9,1,1,HACCP; Fairtrade,39.5,38.4,33.7,35.6,19.0,33.1,Low,Synthetic
+SUP-025,Fresh Farms 025,Africa,South Africa,Dairy,Yogurt,86.0,89.0,81.3,62.9,98.4,70.2,94.7,86.0,6.48,1.19,28.7,1,0,Organic; GLOBALG.A.P.; HACCP,60.3,38.8,34.9,46.2,24.0,41.0,Medium,Synthetic
+SUP-026,Golden Cooperative 026,South America,Peru,Dairy,Milk,73.8,83.3,61.8,61.0,87.6,85.5,96.2,84.7,8.65,2.0,49.6,1,1,GLOBALG.A.P.; Organic; HACCP; ISO 22000; Fairtrade,13.0,47.0,77.0,13.2,13.2,30.8,Low,Synthetic
+SUP-027,Valley Fields 027,Europe,Greece,Dairy,Cheese,86.2,68.9,84.2,68.5,67.9,88.6,90.2,66.4,6.74,2.86,48.7,1,1,ISO 22000; Organic; Fairtrade,20.5,16.3,50.1,41.6,32.3,30.7,Low,Synthetic
+SUP-028,Golden Trading 028,North America,Canada,Dairy,Milk,80.1,74.6,79.9,34.2,63.8,62.8,117.7,70.5,7.78,2.06,80.2,1,1,ISO 22000; HACCP; GLOBALG.A.P.,15.0,53.6,46.9,15.6,39.8,34.1,Low,Synthetic
+SUP-029,Global Produce 029,Asia,China,Dairy,Cheese,74.3,83.5,56.0,25.4,69.9,61.2,124.7,82.8,7.11,1.04,50.8,1,1,ISO 22000; Fairtrade; HACCP,34.7,24.0,32.2,36.8,11.2,27.1,Low,Synthetic
+SUP-030,Harvest Farms 030,Oceania,Australia,Dairy,Butter,55.9,83.9,75.1,41.4,58.3,48.3,111.9,85.3,13.21,1.16,60.3,1,0,ISO 22000; Organic; Fairtrade,25.6,33.3,29.9,49.9,35.0,34.4,Low,Synthetic
+SUP-031,Fresh Growers 031,Africa,South Africa,Processed,Dried foods,78.8,90.5,54.1,94.7,62.0,59.4,69.2,86.6,6.49,1.36,58.7,1,1,GLOBALG.A.P.; ISO 22000; Fairtrade,57.1,37.6,57.0,27.8,27.7,41.0,Medium,Synthetic
+SUP-032,Green Fields 032,South America,Argentina,Processed,Frozen vegetables,67.8,64.7,80.8,57.3,64.5,53.7,99.2,69.2,8.05,2.29,40.2,1,1,Fairtrade; GLOBALG.A.P.; HACCP,43.1,43.2,55.3,25.2,37.3,40.6,Medium,Synthetic
+SUP-033,Golden Fields 033,Europe,Greece,Processed,Frozen vegetables,73.1,64.6,89.1,88.5,89.1,58.8,74.2,65.0,9.33,2.69,49.7,1,0,GLOBALG.A.P.; ISO 22000; Organic,67.1,64.7,22.3,40.8,43.4,49.5,Medium,Synthetic
+SUP-034,Golden Trading 034,North America,Canada,Processed,Canned fruit,88.3,89.5,81.6,66.9,52.4,72.3,91.5,84.4,5.41,1.75,62.4,0,1,GLOBALG.A.P.; Organic; Fairtrade,42.1,43.2,15.9,27.2,23.0,31.3,Low,Synthetic
+SUP-035,Golden Cooperative 035,Asia,Vietnam,Processed,Juice,79.8,80.5,73.0,68.4,57.1,66.1,90.3,75.5,5.62,2.16,15.2,1,1,Fairtrade; HACCP; ISO 22000; Organic,41.2,49.6,59.9,44.5,29.3,44.0,Medium,Synthetic
+SUP-036,Nature Cooperative 036,Oceania,Fiji,Processed,Frozen vegetables,78.3,76.1,78.6,51.7,65.3,60.9,103.6,74.5,7.5,1.6,36.9,1,1,Fairtrade; HACCP,5.0,42.6,38.5,26.2,40.8,30.3,Low,Synthetic
+SUP-037,Golden Growers 037,Africa,Morocco,Fish,Tilapia,82.6,86.0,75.3,37.0,68.6,71.6,115.4,93.3,3.92,1.55,42.5,1,0,HACCP; Fairtrade; Organic,34.3,61.4,39.8,30.7,24.3,38.3,Low,Synthetic
+SUP-038,Global Fields 038,South America,Chile,Fish,Tuna,80.5,83.9,55.7,79.7,78.1,55.3,81.2,83.7,7.82,1.24,66.5,1,1,ISO 22000; HACCP,40.0,21.8,58.3,38.9,9.1,32.0,Low,Synthetic
+SUP-039,Fresh Cooperative 039,Europe,Spain,Fish,Tuna,75.5,78.4,76.2,74.7,80.0,52.5,85.2,74.0,5.94,1.81,35.5,1,0,HACCP; ISO 22000,35.7,35.8,55.8,27.9,24.6,35.1,Low,Synthetic
+SUP-040,Green Trading 040,North America,Mexico,Fish,Tilapia,81.8,81.0,92.8,60.9,64.9,96.7,96.3,75.9,5.05,2.35,30.7,1,1,GLOBALG.A.P.; Organic; ISO 22000; Fairtrade,17.7,52.6,61.2,9.8,27.5,33.1,Low,Synthetic
+SUP-041,Green Trading 041,Asia,India,Fish,Tilapia,72.3,93.5,70.4,53.6,71.5,62.1,102.1,93.5,9.91,0.94,66.7,1,1,GLOBALG.A.P.; HACCP,50.6,46.2,53.1,45.4,26.5,43.8,Medium,Synthetic
+SUP-042,Harvest Produce 042,Oceania,New Zealand,Fish,Prawns,60.2,85.5,40.2,49.3,51.3,75.6,105.5,80.8,8.96,1.48,46.7,1,1,GLOBALG.A.P.; HACCP; ISO 22000; Fairtrade,33.0,41.3,14.8,34.2,20.5,29.4,Low,Synthetic
+SUP-043,Harvest Cooperative 043,Africa,Egypt,Fruits,Apples,75.0,80.3,79.8,37.6,56.3,53.0,114.9,78.7,7.9,1.75,49.0,1,1,Fairtrade; Organic; ISO 22000,53.0,45.9,37.8,41.1,39.8,44.0,Medium,Synthetic
+SUP-044,Global Farms 044,South America,Chile,Fruits,Bananas,79.6,86.2,75.7,56.9,70.9,78.2,99.4,83.3,6.12,1.45,54.0,1,1,Organic; Fairtrade; ISO 22000,12.8,80.8,37.5,5.0,16.1,31.0,Low,Synthetic
+SUP-045,Harvest Growers 045,Europe,Netherlands,Fruits,Apples,73.5,83.9,77.0,45.6,72.1,72.0,108.6,75.5,9.65,2.09,42.5,1,1,Fairtrade; ISO 22000; HACCP; Organic,35.0,71.7,28.5,40.1,35.8,43.1,Medium,Synthetic
+SUP-046,Golden Growers 046,North America,Mexico,Fruits,Grapes,84.3,77.3,69.9,73.5,67.7,78.5,86.2,79.1,6.43,2.08,43.6,1,1,Organic; ISO 22000; GLOBALG.A.P.; Fairtrade; HACCP,32.2,81.1,30.2,45.0,22.5,42.8,Medium,Synthetic
+SUP-047,Golden Foods 047,Asia,India,Fruits,Apples,91.8,82.0,75.3,83.3,59.4,67.3,78.4,78.4,2.43,1.71,84.1,0,0,HACCP; GLOBALG.A.P.; Organic,36.1,54.2,31.1,7.0,15.9,29.6,Low,Synthetic
+SUP-048,Valley Foods 048,Oceania,Australia,Fruits,Mangoes,73.3,83.6,73.8,29.1,58.6,81.0,121.7,85.6,9.78,1.18,71.0,1,1,HACCP; ISO 22000; Fairtrade; Organic,58.5,68.8,63.3,23.9,13.6,45.4,Medium,Synthetic
+SUP-049,Golden Foods 049,Africa,Ghana,Vegetables,Potatoes,86.6,77.2,78.9,56.4,58.6,74.2,99.9,74.2,6.05,1.47,37.9,1,1,Fairtrade; Organic; GLOBALG.A.P.,42.3,38.3,69.5,25.5,41.6,42.6,Medium,Synthetic
+SUP-050,Harvest Produce 050,South America,Chile,Vegetables,Leafy greens,77.3,94.9,51.4,55.8,45.4,60.5,100.4,97.7,5.33,0.34,69.3,0,1,Fairtrade; Organic; GLOBALG.A.P.; HACCP,35.0,81.5,5.0,6.7,5.0,28.7,Low,Synthetic
+SUP-051,Valley Fields 051,Europe,Poland,Vegetables,Leafy greens,59.0,63.2,92.0,58.4,82.6,55.1,98.3,58.6,10.95,2.61,27.0,1,0,GLOBALG.A.P.; HACCP,41.6,60.3,15.6,40.8,36.6,40.3,Medium,Synthetic
+SUP-052,Golden Growers 052,North America,Mexico,Vegetables,Tomatoes,64.8,75.0,74.2,36.4,60.0,81.0,115.9,74.0,7.99,1.7,71.4,1,1,ISO 22000; Fairtrade; Organic; HACCP; GLOBALG.A.P.,33.2,39.0,26.5,17.3,24.5,28.6,Low,Synthetic
+SUP-053,Prime Growers 053,Asia,Thailand,Vegetables,Potatoes,81.7,83.6,72.3,87.9,43.5,54.5,74.7,74.6,4.52,2.43,41.3,0,1,Fairtrade; HACCP; GLOBALG.A.P.,24.6,63.2,47.6,19.8,22.0,35.3,Low,Synthetic
+SUP-054,Prime Farms 054,Oceania,New Zealand,Vegetables,Onions,60.3,69.2,55.7,40.5,56.6,64.0,112.6,75.4,12.19,2.07,79.3,1,1,HACCP; Organic; Fairtrade,31.9,20.8,54.4,50.8,24.0,34.7,Low,Synthetic
+SUP-055,Harvest Trading 055,Africa,South Africa,Meat,Lamb,78.4,75.9,89.3,53.1,60.4,77.8,102.5,79.1,7.0,2.07,40.3,1,0,GLOBALG.A.P.; ISO 22000; Fairtrade; Organic,53.7,29.5,46.4,29.0,40.7,39.9,Low,Synthetic
+SUP-056,Global Trading 056,South America,Peru,Meat,Chicken,72.4,69.0,88.9,80.8,77.9,77.2,80.4,68.9,7.57,2.4,56.5,1,1,GLOBALG.A.P.; HACCP,50.2,10.5,34.8,20.6,27.6,28.7,Low,Synthetic
+SUP-057,Green Fields 057,Europe,Italy,Meat,Beef,61.9,71.5,59.8,29.8,30.0,42.3,121.1,60.4,10.05,2.34,54.1,0,1,Fairtrade; ISO 22000,41.8,12.3,58.2,26.6,37.2,34.2,Low,Synthetic
+SUP-058,Nature Fields 058,North America,Mexico,Meat,Pork,86.6,84.0,60.3,87.3,69.9,78.8,75.1,79.7,6.74,1.61,48.2,0,1,Fairtrade; HACCP; ISO 22000; Organic,42.7,50.8,29.0,22.5,45.7,39.3,Low,Synthetic
+SUP-059,Prime Fields 059,Asia,Thailand,Meat,Lamb,84.6,83.2,85.2,27.5,60.0,77.2,123.0,85.1,5.54,1.93,35.8,1,1,HACCP; ISO 22000; GLOBALG.A.P.; Fairtrade,14.7,68.6,59.2,52.4,11.1,39.7,Low,Synthetic
+SUP-060,Prime Trading 060,Oceania,Fiji,Meat,Lamb,65.0,73.6,72.5,28.3,62.5,63.8,122.4,78.6,9.63,1.74,51.5,1,1,ISO 22000; HACCP; GLOBALG.A.P.; Fairtrade,22.9,71.5,28.8,44.9,13.1,36.4,Low,Synthetic
+SUP-061,Global Cooperative 061,Africa,Ghana,Dairy,Milk,80.6,66.2,85.9,63.8,65.0,64.4,94.0,63.9,6.55,3.1,51.8,1,1,ISO 22000; Organic; Fairtrade,71.6,25.0,83.9,52.9,46.8,54.5,Medium,Synthetic
+SUP-062,Fresh Foods 062,South America,Chile,Dairy,Cheese,79.1,91.4,75.8,40.8,57.8,77.7,112.4,94.0,5.28,1.46,40.1,1,1,ISO 22000; Fairtrade; HACCP; GLOBALG.A.P.,12.5,64.4,34.7,43.4,5.4,31.5,Low,Synthetic
+SUP-063,Prime Produce 063,Europe,Poland,Dairy,Yogurt,96.6,95.4,73.4,48.7,64.6,65.2,106.0,95.0,3.87,0.79,40.3,0,1,GLOBALG.A.P.; HACCP; Organic; Fairtrade,43.3,61.8,38.7,18.7,5.0,33.8,Low,Synthetic
+SUP-064,Harvest Fields 064,North America,United States,Dairy,Yogurt,86.8,80.5,52.9,22.5,68.4,66.4,127.0,74.7,3.53,1.64,48.7,1,0,GLOBALG.A.P.; ISO 22000; Organic,50.8,14.5,43.6,40.7,26.0,34.4,Low,Synthetic
+SUP-065,Prime Trading 065,Asia,China,Dairy,Yogurt,67.0,63.6,72.9,72.8,49.8,71.9,86.8,61.4,8.23,2.58,47.0,1,1,Fairtrade; Organic,37.4,43.4,47.3,51.4,25.0,40.1,Medium,Synthetic
+SUP-066,Fresh Cooperative 066,Oceania,Australia,Dairy,Yogurt,81.5,72.9,52.1,58.3,50.5,28.7,98.4,72.1,7.24,2.1,72.0,1,1,ISO 22000; Organic,40.6,61.6,18.2,68.1,25.2,43.2,Medium,Synthetic
+SUP-067,Harvest Trading 067,Africa,Kenya,Processed,Dried foods,81.2,72.1,78.7,31.8,67.3,62.0,119.6,71.1,5.52,2.27,50.3,1,1,ISO 22000; Fairtrade,22.2,29.4,33.6,39.6,40.1,32.7,Low,Synthetic
+SUP-068,Fresh Foods 068,South America,Chile,Processed,Dried foods,73.4,70.5,66.3,54.0,63.2,53.6,101.8,73.4,7.58,1.78,50.7,1,1,Fairtrade,12.3,42.6,63.5,5.0,34.7,30.8,Low,Synthetic
+SUP-069,Nature Growers 069,Europe,Greece,Processed,Juice,77.5,82.2,61.5,73.6,45.2,83.0,86.1,80.4,6.87,2.12,39.4,1,0,GLOBALG.A.P.; ISO 22000; Fairtrade; HACCP,34.0,64.7,59.5,6.7,24.2,37.8,Low,Synthetic
+SUP-070,Valley Trading 070,North America,Mexico,Processed,Frozen vegetables,78.0,77.7,78.9,55.5,68.1,68.4,100.6,75.0,6.44,1.66,15.3,1,1,ISO 22000; Organic; GLOBALG.A.P.; Fairtrade,38.5,64.6,5.0,51.9,33.7,40.2,Medium,Synthetic
+SUP-071,Golden Cooperative 071,Asia,Vietnam,Processed,Canned fruit,72.4,74.9,73.7,38.3,78.0,40.9,114.3,74.9,8.19,2.29,49.5,1,1,HACCP; Organic,32.9,65.4,35.0,17.6,26.8,36.3,Low,Synthetic
+SUP-072,Fresh Growers 072,Oceania,Australia,Processed,Dried foods,73.3,63.6,77.0,53.2,46.6,75.8,102.4,73.1,7.29,2.26,81.0,0,1,HACCP; Organic; GLOBALG.A.P.; ISO 22000,33.4,10.0,40.3,34.8,30.3,28.9,Low,Synthetic
+SUP-073,Prime Cooperative 073,Africa,South Africa,Fish,Prawns,75.8,79.7,61.8,37.2,59.9,62.8,115.2,77.1,6.71,2.31,45.7,1,0,HACCP; Organic,22.1,31.4,24.8,44.2,25.4,29.3,Low,Synthetic
+SUP-074,Fresh Fields 074,South America,Chile,Fish,Tilapia,71.7,76.8,77.4,25.8,43.3,72.1,124.3,75.0,8.78,1.63,51.5,0,1,Organic; ISO 22000; GLOBALG.A.P.; HACCP,24.5,31.4,56.3,17.9,39.2,33.2,Low,Synthetic
+SUP-075,Valley Trading 075,Europe,Spain,Fish,Salmon,99.0,92.4,75.2,60.4,75.2,78.6,96.6,92.1,2.77,1.07,20.4,1,1,Fairtrade; GLOBALG.A.P.,37.0,34.2,63.1,45.6,7.5,35.6,Low,Synthetic
+SUP-076,Global Foods 076,North America,Canada,Fish,Prawns,75.6,72.1,81.0,65.5,57.2,57.1,92.6,69.8,6.53,2.34,67.6,1,1,ISO 22000; Organic; HACCP,23.7,20.9,20.1,35.8,24.9,24.9,Low,Synthetic
+SUP-077,Harvest Foods 077,Asia,Thailand,Fish,Tuna,97.3,97.5,76.1,58.4,99.0,96.6,98.2,92.1,2.7,1.16,63.9,1,1,Fairtrade; ISO 22000,56.8,64.2,10.9,42.5,26.0,41.8,Medium,Synthetic
+SUP-078,Nature Growers 078,Oceania,Australia,Fish,Prawns,78.1,65.0,73.1,66.1,67.7,67.4,92.1,63.2,7.33,2.44,49.4,1,1,GLOBALG.A.P.; HACCP,35.0,42.8,54.3,8.7,23.8,32.6,Low,Synthetic
+SUP-079,Prime Growers 079,Africa,South Africa,Fruits,Mangoes,76.1,87.0,85.2,90.9,76.8,65.5,72.3,90.1,6.07,1.19,28.8,1,1,GLOBALG.A.P.; ISO 22000; Fairtrade; Organic,26.9,60.3,55.8,29.3,21.2,38.1,Low,Synthetic
+SUP-080,Golden Farms 080,South America,Peru,Fruits,Bananas,66.7,74.7,79.3,87.1,46.6,46.5,75.3,74.8,9.55,1.42,63.9,1,1,Organic; ISO 22000,43.6,38.2,43.1,43.7,34.0,40.2,Medium,Synthetic
+SUP-081,Prime Produce 081,Europe,Spain,Fruits,Mangoes,79.2,82.7,72.5,42.5,65.4,59.9,111.0,81.2,5.17,1.29,33.6,1,1,Organic; ISO 22000,67.6,80.5,10.4,38.9,37.5,49.5,Medium,Synthetic
+SUP-082,Golden Trading 082,North America,Canada,Fruits,Mangoes,63.8,58.4,67.0,34.6,39.2,65.0,117.3,55.2,10.38,2.78,38.0,1,1,Fairtrade; Organic; GLOBALG.A.P.,25.0,73.4,48.2,26.0,50.5,45.2,Medium,Synthetic
+SUP-083,Harvest Trading 083,Asia,Vietnam,Fruits,Apples,75.9,84.8,67.9,100.0,77.0,75.9,65.0,89.6,7.76,1.08,57.4,1,1,ISO 22000; Organic; GLOBALG.A.P.,34.0,28.2,28.1,12.7,26.8,26.3,Low,Synthetic
+SUP-084,Golden Growers 084,Oceania,Australia,Fruits,Mangoes,68.7,89.2,59.5,74.1,86.8,65.5,85.7,86.5,9.35,1.86,55.4,1,0,GLOBALG.A.P.; HACCP; Fairtrade,18.6,34.6,72.0,28.8,24.1,33.7,Low,Synthetic
+SUP-085,Golden Cooperative 085,Africa,Kenya,Vegetables,Leafy greens,72.6,89.5,64.0,54.1,67.9,61.5,101.7,86.9,6.61,0.91,31.0,1,1,GLOBALG.A.P.; Organic; HACCP,41.5,54.1,74.8,7.9,28.0,40.6,Medium,Synthetic
+SUP-086,Nature Fields 086,South America,Brazil,Vegetables,Potatoes,94.0,91.0,77.3,73.0,79.8,72.6,86.6,89.8,3.38,0.98,41.9,1,1,Fairtrade; ISO 22000; GLOBALG.A.P.; Organic,42.1,58.1,44.4,20.0,37.3,41.0,Medium,Synthetic
+SUP-087,Harvest Cooperative 087,Europe,Spain,Vegetables,Potatoes,83.2,70.0,88.4,38.0,71.5,55.7,114.6,72.5,5.61,2.7,51.9,1,1,Organic; GLOBALG.A.P.; ISO 22000; HACCP,43.6,52.3,24.6,29.9,32.1,37.5,Low,Synthetic
+SUP-088,Prime Foods 088,North America,Costa Rica,Vegetables,Tomatoes,64.3,85.2,73.0,46.9,89.1,64.4,107.4,83.7,9.42,1.15,35.1,1,1,Fairtrade; HACCP; ISO 22000,69.5,36.7,14.6,13.1,29.5,34.6,Low,Synthetic
+SUP-089,Fresh Trading 089,Asia,India,Vegetables,Leafy greens,74.4,62.2,81.0,44.0,97.6,67.1,109.8,60.3,8.06,3.06,25.6,0,1,GLOBALG.A.P.; Fairtrade; ISO 22000,52.4,51.4,47.0,25.1,39.1,43.4,Medium,Synthetic
+SUP-090,Fresh Produce 090,Oceania,Australia,Vegetables,Leafy greens,76.3,66.9,73.3,70.5,69.1,38.7,88.6,68.5,5.31,1.99,56.4,0,0,GLOBALG.A.P.; Organic,23.7,61.4,41.3,37.4,36.7,40.1,Medium,Synthetic
+SUP-091,Green Foods 091,Africa,Kenya,Meat,Pork,90.4,77.5,60.8,86.1,93.2,75.3,76.1,74.6,2.25,2.33,34.3,1,0,ISO 22000; Fairtrade; HACCP,63.4,46.0,54.3,34.1,31.5,45.8,Medium,Synthetic
+SUP-092,Prime Foods 092,South America,Chile,Meat,Pork,88.1,85.0,70.8,55.0,75.4,71.5,101.0,93.9,4.89,0.84,70.0,1,0,ISO 22000; Fairtrade; HACCP,28.7,47.0,60.4,42.8,26.7,39.9,Low,Synthetic
+SUP-093,Global Fields 093,Europe,Netherlands,Meat,Pork,99.0,89.7,81.6,68.9,74.9,93.7,89.9,90.3,1.25,1.34,29.3,0,1,Organic; GLOBALG.A.P.; Fairtrade; ISO 22000; HACCP,25.6,23.1,60.1,47.5,24.1,34.2,Low,Synthetic
+SUP-094,Nature Produce 094,North America,Costa Rica,Meat,Chicken,59.2,64.2,57.9,71.7,46.8,55.6,87.6,65.5,10.0,2.76,49.6,1,1,HACCP; ISO 22000; Organic; GLOBALG.A.P.,35.3,39.6,30.0,68.2,42.2,42.8,Medium,Synthetic
+SUP-095,Green Fields 095,Asia,Thailand,Meat,Pork,70.3,75.6,51.4,57.2,61.8,63.2,99.2,72.3,8.68,2.46,43.4,1,0,GLOBALG.A.P.; Organic; Fairtrade,46.0,33.3,51.4,52.7,43.1,44.6,Medium,Synthetic
+SUP-096,Green Foods 096,Oceania,New Zealand,Meat,Lamb,78.2,79.2,68.6,68.8,52.3,69.3,90.0,79.5,8.17,2.18,57.5,1,1,HACCP; Organic; ISO 22000; Fairtrade; GLOBALG.A.P.,63.5,23.5,20.3,37.4,26.6,35.0,Low,Synthetic
+SUP-097,Harvest Farms 097,Africa,South Africa,Dairy,Cheese,82.2,74.8,90.6,85.0,83.3,66.1,77.0,71.9,3.94,2.44,26.5,1,1,Fairtrade,25.7,48.6,50.2,54.3,37.5,42.4,Medium,Synthetic
+SUP-098,Fresh Growers 098,South America,Argentina,Dairy,Butter,77.7,85.1,83.6,86.6,78.1,65.9,75.7,83.3,5.03,1.01,63.5,1,1,GLOBALG.A.P.,12.0,79.7,36.7,8.2,34.4,35.1,Low,Synthetic
+SUP-099,Global Produce 099,Europe,Spain,Dairy,Butter,83.4,84.9,83.4,82.6,99.0,82.0,78.9,86.7,3.92,1.61,35.6,1,1,Fairtrade; Organic; ISO 22000; GLOBALG.A.P.; HACCP,19.0,5.0,30.6,43.5,18.0,22.0,Low,Synthetic
+SUP-100,Fresh Fields 100,North America,United States,Dairy,Yogurt,90.2,95.2,84.2,51.4,94.2,75.2,103.9,96.6,3.22,0.69,75.5,1,1,Organic; HACCP; GLOBALG.A.P.; Fairtrade,5.0,71.4,40.9,53.0,7.3,34.5,Low,Synthetic
+SUP-101,Fresh Foods 101,Asia,Thailand,Dairy,Cheese,74.3,80.6,99.0,42.5,79.8,81.5,111.0,86.5,8.68,1.18,39.2,1,0,ISO 22000; Organic; HACCP; GLOBALG.A.P.,46.7,54.4,37.4,41.0,12.7,38.4,Low,Synthetic
+SUP-102,Valley Cooperative 102,Oceania,New Zealand,Dairy,Yogurt,89.1,96.1,92.3,49.3,60.0,65.0,105.6,100.0,2.84,0.28,48.2,1,0,GLOBALG.A.P.; Fairtrade,63.7,34.9,5.0,45.6,6.4,32.1,Low,Synthetic
+SUP-103,Golden Cooperative 103,Africa,Egypt,Processed,Canned fruit,81.3,64.6,68.5,81.7,76.6,58.6,79.6,67.2,5.85,2.73,12.6,1,1,ISO 22000; HACCP; Fairtrade,39.0,38.3,35.0,36.8,33.0,36.5,Low,Synthetic
+SUP-104,Prime Growers 104,South America,Brazil,Processed,Juice,66.4,61.0,74.4,63.2,61.6,33.7,94.4,57.4,9.77,2.63,32.4,1,1,HACCP,46.1,5.0,14.4,23.8,56.4,30.2,Low,Synthetic
+SUP-105,Nature Foods 105,Europe,Netherlands,Processed,Dried foods,99.0,81.6,80.5,42.4,98.7,53.9,111.1,77.5,1.75,2.17,27.6,1,1,Fairtrade; GLOBALG.A.P.,52.9,39.4,39.2,36.6,21.1,37.8,Low,Synthetic
+SUP-106,Fresh Growers 106,North America,Canada,Processed,Dried foods,96.2,91.5,95.7,69.3,95.5,74.1,89.6,93.7,4.59,0.99,43.3,1,1,HACCP; GLOBALG.A.P.,11.4,38.9,17.8,17.5,10.6,19.4,Low,Synthetic
+SUP-107,Valley Foods 107,Asia,India,Processed,Canned fruit,83.4,79.8,74.0,72.7,77.9,78.9,86.9,80.0,6.13,1.88,53.4,1,0,GLOBALG.A.P.; Organic; HACCP,33.2,39.7,39.8,40.7,38.0,38.1,Low,Synthetic
+SUP-108,Harvest Farms 108,Oceania,Australia,Processed,Juice,83.7,73.7,82.6,20.3,60.8,82.2,128.7,73.2,7.39,1.83,72.5,1,1,Fairtrade; HACCP; GLOBALG.A.P.; ISO 22000; Organic,41.5,60.1,32.8,19.0,45.8,41.1,Medium,Synthetic
+SUP-109,Prime Cooperative 109,Africa,Kenya,Fish,Tilapia,74.9,80.8,90.0,60.1,77.4,46.4,97.0,88.0,6.01,1.78,38.8,1,1,HACCP; Organic; GLOBALG.A.P.,37.2,65.0,55.2,41.7,22.2,43.7,Medium,Synthetic
+SUP-110,Green Foods 110,South America,Colombia,Fish,Tilapia,65.0,60.2,76.8,47.4,72.4,69.9,107.0,58.9,9.53,3.19,46.7,1,1,GLOBALG.A.P.; Organic,5.0,39.8,38.6,6.7,45.9,27.4,Low,Synthetic
+SUP-111,Harvest Foods 111,Europe,Netherlands,Fish,Tuna,94.8,98.4,82.8,31.0,75.6,89.5,120.2,100.0,3.44,0.51,48.6,1,1,GLOBALG.A.P.; ISO 22000; HACCP; Organic; Fairtrade,41.9,25.7,21.6,57.0,23.0,33.6,Low,Synthetic
+SUP-112,Golden Produce 112,North America,Canada,Fish,Prawns,79.7,83.6,84.5,51.0,70.5,85.9,104.2,86.1,7.86,1.96,49.0,1,1,HACCP; ISO 22000; Organic,53.7,31.1,62.0,36.7,24.0,40.5,Medium,Synthetic
+SUP-113,Fresh Foods 113,Asia,Thailand,Fish,Salmon,68.7,81.5,56.7,63.6,44.0,73.7,94.1,79.9,8.78,1.81,41.9,1,1,HACCP; GLOBALG.A.P.; Organic; ISO 22000; Fairtrade,25.1,38.9,61.0,60.0,20.5,39.1,Low,Synthetic
+SUP-114,Global Foods 114,Oceania,Australia,Fish,Tuna,69.7,74.1,81.5,57.3,78.6,58.8,99.2,76.8,9.42,1.93,52.7,1,1,Organic; Fairtrade; ISO 22000; HACCP,40.2,89.9,20.0,9.5,39.7,42.3,Medium,Synthetic
+SUP-115,Golden Foods 115,Africa,South Africa,Fruits,Bananas,75.2,67.9,70.3,66.2,71.9,52.0,92.1,66.5,8.42,2.8,43.8,1,0,HACCP; ISO 22000,72.8,42.7,54.2,24.4,40.0,47.3,Medium,Synthetic
+SUP-116,Golden Produce 116,South America,Colombia,Fruits,Apples,67.0,80.5,63.9,76.0,71.3,50.2,84.2,81.0,9.25,1.09,73.3,1,0,ISO 22000,33.9,44.7,69.8,42.3,30.2,42.7,Medium,Synthetic
+SUP-117,Golden Foods 117,Europe,Italy,Fruits,Bananas,77.1,64.8,79.0,57.0,79.1,66.4,99.4,66.4,9.0,2.06,40.3,0,1,HACCP; Fairtrade; Organic,37.1,55.2,55.7,11.7,38.6,39.8,Low,Synthetic
+SUP-118,Nature Growers 118,North America,Mexico,Fruits,Mangoes,75.3,77.7,66.9,77.2,69.0,92.8,83.2,73.1,9.38,2.51,35.1,1,1,GLOBALG.A.P.; Fairtrade; Organic,60.1,34.9,49.0,15.5,18.0,35.5,Low,Synthetic
+SUP-119,Harvest Produce 119,Asia,Vietnam,Fruits,Bananas,83.1,84.8,87.7,85.2,81.0,68.1,76.9,85.2,6.11,1.34,51.6,1,1,ISO 22000; HACCP; Organic; Fairtrade,25.2,38.1,7.0,54.3,29.7,31.4,Low,Synthetic
+SUP-120,Harvest Farms 120,Oceania,New Zealand,Fruits,Apples,80.9,82.0,73.6,65.2,99.0,78.1,92.8,83.8,5.95,1.19,44.1,1,1,Organic; HACCP; Fairtrade; GLOBALG.A.P.,24.6,43.0,63.2,26.4,17.8,33.7,Low,Synthetic

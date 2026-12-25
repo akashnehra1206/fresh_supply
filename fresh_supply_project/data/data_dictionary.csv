@@ -1,0 +1,28 @@
+Field,Description,Scale
+supplier_id,Unique synthetic supplier identifier,Text
+supplier_name,Fictional supplier name,Text
+region,One of six sourcing regions,Category
+country,Synthetic supplier country assignment,Category
+category,One of six product categories,Category
+product,Illustrative product supplied,Category
+quality_score,Quality score; higher is better,0-100
+delivery_score,Delivery performance score; higher is better,0-100
+financial_stability,Financial stability score; higher is better,0-100
+price_competitiveness,Price competitiveness score; higher is better,0-100
+sustainability_score,Sustainability score; higher is better,0-100
+certification_score,Certification score; higher is better,0-100
+price_index,Illustrative relative price index; lower is cheaper,Index
+on_time_delivery_pct,On-time delivery rate,%
+rejection_rate_pct,Illustrative rejected quantity rate,%
+avg_delay_days,Average delivery delay,Days
+carbon_kg_per_tonne,Illustrative carbon footprint per tonne,kg CO2e
+ethical_labour_verified,Synthetic ethical labour indicator,0/1
+food_safety_verified,Synthetic food safety indicator,0/1
+geopolitical_risk,Geopolitical exposure score; higher is riskier,0-100
+climate_risk,Climate exposure score; higher is riskier,0-100
+currency_risk,Currency exposure score; higher is riskier,0-100
+regulatory_risk,Regulatory exposure score; higher is riskier,0-100
+logistics_risk,Logistics exposure score; higher is riskier,0-100
+risk_score,Composite risk exposure; higher is riskier,0-100
+risk_level,Low / Medium / High classification,Category
+data_type,Marks records as synthetic,Text
