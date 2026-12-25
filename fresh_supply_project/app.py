@@ -1020,6 +1020,28 @@ elif page == "Reports centre":
     )
     st.caption("Workbook includes current weights, ranking, medium/high risk suppliers, sustainability metrics and data-integrity notes.")
 
+    ai_providers = (["Gemini"] if os.getenv("GEMINI_API_KEY") else []) + (["OpenAI"] if os.getenv("OPENAI_API_KEY") else [])
+    if ai_providers:
+        if st.button("Generate AI executive briefing", type="primary"):
+            briefing_context = build_supplier_context(
+                scored,
+                weights,
+                st.session_state.scenario,
+                "Prepare an executive procurement briefing covering portfolio strengths, weakest areas, supplier concentration by category/region, priority risk reviews and sourcing actions.",
+            )
+            with st.spinner("Preparing the executive procurement briefing…"):
+                briefing = ask_procurement_advisor(
+                    "Write a concise executive briefing for a procurement leadership meeting. Separate measured dataset outputs, model-derived observations and assumptions. Highlight three actions and the checks needed before any award.",
+                    briefing_context,
+                    [],
+                    ai_providers[0],
+                    tool_data=scored if ai_providers[0] == "Gemini" else None,
+                )
+            st.markdown("### AI executive briefing")
+            st.markdown(briefing)
+    else:
+        st.caption("Configure GEMINI_API_KEY or OPENAI_API_KEY to generate an AI executive briefing.")
+
 st.divider()
 st.markdown(
     '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#7b8981;font-size:.76rem"><span>FRESH SUPPLY · PROCUREMENT INTELLIGENCE PLATFORM · V2.0</span><span>Academic prototype · Synthetic supplier universe · Not live market intelligence</span></div>',
