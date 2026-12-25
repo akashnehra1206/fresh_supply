@@ -134,6 +134,7 @@ fresh_supply_project/
 ├── Fresh_Supply_Group_Assignment_Presentation.pptx
 ├── data/
 │   ├── suppliers.csv
+│   ├── phase3_validation_history.csv
 │   └── data_dictionary.csv
 ├── scripts/
 │   └── build_deliverables.py
@@ -168,6 +169,8 @@ The application now also includes:
 ### Important modelling boundaries
 
 No historical demand, sales, inventory, actual shelf-life, temperature log or supplier lead-time series is included. The perishability planner is therefore a transparent what-if calculator using assumptions entered by the user, not a statistical demand forecast or spoilage prediction.
+
+The Phase 3 panel is stored in a **separate file**, `data/phase3_validation_history.csv` (1,800 rows, 120 VAL-prefixed suppliers and 15 periods each). It is generated with a separate seed and is never merged with the main `data/suppliers.csv` supplier directory. The app reads the committed file for the demo and can generate a reproducible fallback if it is absent.
 
 The rule-based watchlist remains a transparent triage queue; the separate Predictive Risk Lab demonstrates a machine-learning workflow using its own synthetic longitudinal validation panel. The panel has 120 fictional suppliers, 15 periods per supplier and a future three-period deterioration label. A supplier-level group split keeps suppliers entirely within training or holdout. The holdout metrics are specific to this synthetic generator and are not evidence of expected performance on real suppliers. Operational use requires real, time-stamped supplier financial, quality and delivery records, a time-based validation design, calibrated thresholds and monitoring for model drift.
 
