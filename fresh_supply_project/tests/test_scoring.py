@@ -24,3 +24,26 @@ def test_weights_must_total_100():
     bad["quality_score"] = 20
     with pytest.raises(ValueError):
         validate_weights(bad)
+
+
+def test_ai_context_contains_synthetic_data_notice_and_current_weights():
+    import json
+    from src.ai_advisor import build_supplier_context
+
+    df = calculate_scores(generate_suppliers(24, 42), DEFAULT_WEIGHTS)
+    context = json.loads(build_supplier_context(df, DEFAULT_WEIGHTS, "Balanced", "Which are the best suppliers?"))
+    assert "synthetic" in context["data_notice"].lower()
+    assert context["weights_percent"] == DEFAULT_WEIGHTS
+    assert context["supplier_count_in_scope"] == 24
+    assert context["supplier_evidence"]
+
+
+def test_ai_context_filters_requested_category():
+    import json
+    from src.ai_advisor import build_supplier_context
+
+    df = calculate_scores(generate_suppliers(36, 42), DEFAULT_WEIGHTS)
+    context = json.loads(build_supplier_context(df, DEFAULT_WEIGHTS, "Balanced", "Recommend suppliers for vegetables"))
+    assert context["scope"] == "category: Vegetables"
+    assert context["supplier_count_in_scope"] == int((df["category"] == "Vegetables").sum())
+    assert all(row["category"] == "Vegetables" for row in context["supplier_evidence"])
