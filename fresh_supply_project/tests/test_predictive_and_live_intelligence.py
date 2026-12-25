@@ -31,6 +31,15 @@ def test_phase3_history_is_a_separate_longitudinal_supplier_universe():
     assert history["deterioration_90d"].isin([0, 1]).all()
 
 
+def test_committed_phase3_history_is_available_and_separate():
+    history = load_phase3_validation_history()
+
+    assert len(history) == 1800
+    assert history["supplier_id"].nunique() == 120
+    assert history["supplier_id"].str.startswith("VAL-").all()
+    assert history.groupby("supplier_id")["period_index"].nunique().eq(15).all()
+
+
 def test_phase3_history_can_be_loaded_from_a_separate_csv(tmp_path):
     history = generate_phase3_validation_history()
     path = tmp_path / "phase3_validation_history.csv"
