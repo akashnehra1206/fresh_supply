@@ -129,10 +129,17 @@ def assess_perishability(
         + (100 - candidates["risk_score"].astype(float)) * 0.15
         + candidates["freshness_buffer_days"].clip(lower=0).div(max(float(shelf_life_days_at_dispatch), 1)).mul(100).clip(upper=100) * 0.15
     ).round(2)
-    return candidates.sort_values(
-        ["freshness_status", "planning_priority_score", "freshness_buffer_days"],
-        ascending=[True, False, False],
-    ).head(max(1, int(top_n)))
+    candidates["_status_order"] = candidates["freshness_status"].map(
+        {"Viable": 0, "Tight": 1, "Infeasible": 2}
+    )
+    return (
+        candidates.sort_values(
+            ["_status_order", "planning_priority_score", "freshness_buffer_days"],
+            ascending=[True, False, False],
+        )
+        .drop(columns=["_status_order"])
+        .head(max(1, int(top_n)))
+    )
 
 
 def build_risk_watchlist(
