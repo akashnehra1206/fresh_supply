@@ -14,7 +14,6 @@ from sqlalchemy import (
     DateTime,
     ForeignKeyConstraint,
     Index,
-    Integer,
     JSON,
     Numeric,
     String,
@@ -27,7 +26,6 @@ from sqlalchemy.engine import Engine, URL
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 from src.real_data import (
-    MARKET_PRICE_COLUMNS,
     prepare_market_price_data,
     validate_procurement_tables,
 )
@@ -301,7 +299,6 @@ def _frame_fingerprint(frames: Mapping[str, pd.DataFrame]) -> str:
     canonical: dict[str, list[dict[str, Any]]] = {}
     for name in sorted(frames):
         frame = frames[name]
-        columns = sorted(str(column) for column in frame.columns)
         rows = []
         for row in frame.to_dict(orient="records"):
             rows.append({str(key): _canonical_value(value) for key, value in row.items()})
