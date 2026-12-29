@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/enterprise-procurement-experience
+      - real-data-foundation
   pull_request:
     branches:
       - main
