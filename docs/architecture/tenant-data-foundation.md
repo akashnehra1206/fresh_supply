@@ -48,19 +48,21 @@ This is database-level logical isolation on a shared MySQL instance, not physica
 
 ## Current development implementation
 
-The current feature branch implements the persistence foundation, not the complete commercial tenant-security model:
+The current feature branch implements a development persistence layer and an initial identity-to-tenant authorisation layer:
 
-- A single disposable MySQL 8.4 database is started by the Codespaces Docker Compose configuration.
-- The app's persistence is enabled only when `FRESH_SUPPLY_ENABLE_PERSISTENCE=true`, a database URL is configured, and a server-side `FRESH_SUPPLY_TENANT_ID` is present.
-- The Codespaces tenant key is fixed to `codespaces-development`; there is no tenant picker in the UI.
-- Procurement tables use tenant-scoped composite primary and foreign keys. The repository functions include the tenant key in every query.
-- Imports run in one transaction, are idempotent for the same data fingerprint, and create an import-batch and audit event.
-- Alembic applies schema migrations when the Codespace starts. GitHub Actions separately creates a MySQL 8.4 service, applies the migration and runs integration tests.
-- The UI can save and reload supplier, PO, receipt and inspection records, plus append-only market-price observations. The derived real supplier performance is still shown in the Data & Reports workspace only; it has not replaced the synthetic model in other workspaces.
+- A disposable MySQL 8.4 database is started by the Codespaces Docker Compose configuration.
+- SQLAlchemy models and Alembic migrations cover tenants, OIDC identities, tenant invitations, memberships, suppliers, purchase orders, goods receipts, quality inspections, market-price observations, import batches and audit events.
+- Procurement imports are transactionally persisted and idempotent for identical content fingerprints. Batch metadata and import audit events are retained.
+- GitHub Actions creates a MySQL 8.4 service, applies all Alembic migrations, and runs database integration tests.
+- Streamlit remains the only application framework and runtime. Native Streamlit OIDC authentication is optional and is enabled with `FRESH_SUPPLY_AUTH_MODE=oidc` plus secrets. Codespaces explicitly uses `FRESH_SUPPLY_AUTH_MODE=development`, a fixed `codespaces-development` tenant and a fixed development actor.
+- In OIDC mode, Fresh Supply checks `iss`, `sub`, `email`, `email_verified` and token `exp` claims. A verified email can claim a pending invitation. Tenant selection is limited to active memberships returned from MySQL; the browser cannot supply an arbitrary tenant ID.
+- The operator-only `scripts/provision_tenant.py` command creates a tenant and an expiring invitation. There is no public self-registration.
+- Owners, admins and procurement managers can upload and save supplier procurement data. Analysts and viewers are read-only for procurement imports.
+- The UI can save and reload suppliers, PO lines, receipts, inspections and market-price observations. Real supplier performance remains in Data & Reports and does not yet replace the synthetic model in other workspaces.
 
-**Security boundary:** the current shared development database and fixed tenant key are for synthetic or anonymised test data only. Tenant ID filtering in application code is not sufficient to isolate commercial customers. Before customer data is used, implement authentication, a control-plane tenant registry, separate tenant databases and restricted database users, tenant provisioning, and negative cross-tenant access tests. None of those production controls is claimed to be complete here.
+**Isolation boundary:** this is still a shared MySQL schema with tenant-scoped composite keys, foreign keys and application queries. OIDC membership resolution authorises which tenant ID the app uses, but MySQL does not independently enforce row-level security. This is suitable for controlled development and anonymised test data, not confidential multi-customer production data. Before a customer pilot with confidential data, implement separate logical databases and restricted MySQL users per tenant, tenant-specific connection routing, managed secret storage, and security tests proving one tenant's DB credentials cannot access another tenant's database.
 
-Real credentials must never live in Git, source files, Streamlit session state, or Postman shared examples. The Codespaces database password is a disposable development-only value. A hosted secrets manager and runtime service identity will be selected only if a hosted database is introduced.
+Codespaces' static database credentials are disposable development-only values. Never commit customer credentials, OIDC secrets, or production database URLs. The current design does not provision paid cloud services and does not change the Streamlit Community Cloud deployment.
 
 ## Application architecture
 
