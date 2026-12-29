@@ -101,7 +101,51 @@ Templates are available in **Data & Reports → Data quality & imports**:
 
 In the current development branch, the four linked procurement tables can be saved to and loaded from a disposable MySQL 8.4 database in GitHub Codespaces. Imports are transactional, duplicate file payloads are detected by a content fingerprint, and each import creates a batch-history and audit record. The derived real supplier performance remains in Data & Reports; it does not yet replace the synthetic supplier model in the other workspaces.
 
-This persistence path is enabled only when the server environment sets `FRESH_SUPPLY_ENABLE_PERSISTENCE=true`, `FRESH_SUPPLY_TENANT_ID`, and a MySQL database URL. The Codespaces configuration supplies these values for the fixed `codespaces-development` workspace. The UI has no tenant selector. This is development-only storage with application-level tenant scoping, not commercial multi-tenant security. Use synthetic or anonymised test data only. Do not upload confidential customer records to the public demo. Authentication, the tenant registry, separate per-tenant databases and restricted database users are still required before customer data can be accepted.
+In Codespaces, persistence is enabled with `FRESH_SUPPLY_AUTH_MODE=development`, a fixed `codespaces-development` tenant, and the disposable MySQL 8.4 container. This bypass is accepted only when `FRESH_SUPPLY_ENVIRONMENT=codespaces`; it must not be used in a hosted customer environment.
+
+The feature branch also adds optional Streamlit-native OIDC authentication. In `oidc` mode, the app requires a verified email, issuer, subject and unexpired identity token; it then resolves active tenant memberships from MySQL. Users cannot choose an arbitrary tenant ID. Access is invitation-only: an operator provisions a tenant and invites a verified email address. Owners, admins and procurement managers can import and save procurement data; analysts and viewers are read-only.
+
+This is an initial tenant-aware application layer, **not yet production-grade database isolation**. Procurement records are in shared MySQL tables with tenant-scoped keys and queries. Before accepting confidential customer data, we still need separate database/schema credentials per tenant, restricted MySQL users, managed secret storage, a security review and backup/restore testing. Use synthetic or anonymised data only in the current Codespaces and development app. Do not upload confidential customer records to the public demo.
+
+### Authentication and tenant access
+
+The app supports optional OIDC login through Streamlit's native `st.login()` and `st.user` APIs. The dependency is installed through `streamlit[auth]`. Google Identity is the documented initial provider; another OIDC provider can be used only if it supplies the required verified email claim.
+
+For a hosted staging app, set these top-level Streamlit secrets (never commit them):
+
+```toml
+FRESH_SUPPLY_AUTH_MODE = "oidc"
+FRESH_SUPPLY_ENABLE_PERSISTENCE = "true"
+FRESH_SUPPLY_DATABASE_URL = "mysql+pymysql://..."
+
+[auth]
+redirect_uri = "https://YOUR-STAGING-APP.streamlit.app/oauth2callback"
+cookie_secret = "REPLACE_WITH_A_LONG_RANDOM_SECRET"
+client_id = "YOUR_OIDC_CLIENT_ID"
+client_secret = "YOUR_OIDC_CLIENT_SECRET"
+server_metadata_url = "https://accounts.google.com/.well-known/openid-configuration"
+```
+
+Add the exact redirect URI to the OIDC provider's client configuration. The provider must return `iss`, `sub`, `email`, `email_verified=true` and `exp` claims. Streamlit handles the OIDC flow; Fresh Supply checks token expiry and resolves authorisation using its own tenant membership tables.
+
+Run Alembic migrations, then provision a tenant and its first invitation from a trusted operator Codespace:
+
+```bash
+cd fresh_supply_project
+python scripts/provision_tenant.py \
+  --tenant-id example-retailer \
+  --tenant-name "Example Retailer" \
+  --invite-email "buyer@example.com" \
+  --role owner
+```
+
+The invited user signs in with the same verified email address. The invitation is claimed once and converted into an active membership. Additional users are invited using the same command with their assigned roles. There is no public self-registration.
+
+Roles: `owner`, `admin`, and `procurement_manager` can import and save procurement data; `analyst` and `viewer` can inspect data but cannot upload or save procurement imports.
+
+Codespaces deliberately uses a fixed development identity and tenant instead of OIDC. Streamlit notes that hosted code environments such as Codespaces can restrict OIDC redirects; test the OIDC flow on a local localhost callback or a separately configured Streamlit staging app.
+
+**Important isolation limit:** the current schema is shared across tenants and relies on authenticated membership resolution plus tenant-scoped repository queries and keys. This is not a substitute for per-tenant MySQL databases and restricted database users. Do not use confidential customer data until that stronger database boundary and the production security controls are implemented and tested.
 
 ### Daily mandi-price benchmarks
 
