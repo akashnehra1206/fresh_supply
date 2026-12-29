@@ -79,15 +79,33 @@ def test_linked_tables_derive_partial_delivery_and_quality_metrics():
     assert supplier["receipt_count"] == 3
     assert supplier["delivered_po_line_count"] == 2
     assert supplier["quality_inspection_count"] == 3
-    assert supplier["order_fill_rate_pct"] == pytest.approx(63.33)
+    assert supplier["order_fill_rate_pct"] == pytest.approx(93.33)
     assert supplier["on_time_delivery_pct"] == pytest.approx(35.71)
-    assert supplier["average_delay_days"] == pytest.approx(1.42)
+    assert supplier["average_delay_days"] == pytest.approx(0.96)
     assert supplier["quality_score"] == pytest.approx(91.79)
     assert supplier["rejection_rate_pct"] == pytest.approx(8.21)
-    assert supplier["historical_weighted_po_unit_price"] == pytest.approx(30.9474)
+    assert supplier["historical_weighted_po_unit_price"] == pytest.approx(30.6429)
     assert supplier["evidence_level"] == "Low"
     assert supplier["data_source"].startswith("Buyer-provided")
 
+
+
+def test_pending_purchase_orders_can_exist_without_receipts_or_inspections():
+    tables = sample_tables()
+    tables["goods_receipts"] = pd.DataFrame(columns=[
+        "receipt_id", "purchase_order_id", "po_line_id", "receipt_date", "quantity_received",
+    ])
+    tables["quality_inspections"] = pd.DataFrame(columns=[
+        "inspection_id", "receipt_id", "inspection_date", "quantity_inspected",
+        "quantity_accepted", "quantity_rejected", "grade", "defect_notes",
+    ])
+    result = derive_supplier_performance_from_tables(validate_procurement_tables(**tables))
+    supplier = result[result["supplier_id"] == "S-1"].iloc[0]
+    assert supplier["purchase_order_count"] == 2
+    assert supplier["receipt_count"] == 0
+    assert pd.isna(supplier["delivery_score"])
+    assert pd.isna(supplier["quality_score"])
+    assert pd.isna(supplier["historical_weighted_po_unit_price"])
 
 def test_supplier_without_quality_inspections_is_not_given_a_synthetic_quality_score():
     tables = sample_tables()
