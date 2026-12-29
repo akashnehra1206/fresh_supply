@@ -32,11 +32,19 @@ from src.real_data import (
 )
 
 
-class Base(DeclarativeBase):
-    pass
+class ControlPlaneBase(DeclarativeBase):
+    """Metadata stored only in the control-plane database."""
 
 
-class Tenant(Base):
+class TenantDataBase(DeclarativeBase):
+    """Metadata installed separately into every tenant procurement database."""
+
+
+# Compatibility alias for control-plane-only tests and migrations.
+Base = ControlPlaneBase
+
+
+class Tenant(ControlPlaneBase):
     __tablename__ = "tenants"
 
     tenant_id: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -45,7 +53,7 @@ class Tenant(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
 
 
-class UserIdentity(Base):
+class UserIdentity(ControlPlaneBase):
     __tablename__ = "user_identities"
     __table_args__ = (
         UniqueConstraint("issuer", "subject", name="uq_user_identity_issuer_subject"),
@@ -63,7 +71,7 @@ class UserIdentity(Base):
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
-class TenantMembership(Base):
+class TenantMembership(ControlPlaneBase):
     __tablename__ = "tenant_memberships"
     __table_args__ = (
         ForeignKeyConstraint(["tenant_id"], ["tenants.tenant_id"], name="fk_memberships_tenant"),
@@ -80,7 +88,7 @@ class TenantMembership(Base):
     joined_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
 
 
-class TenantInvitation(Base):
+class TenantInvitation(ControlPlaneBase):
     __tablename__ = "tenant_invitations"
     __table_args__ = (
         ForeignKeyConstraint(["tenant_id"], ["tenants.tenant_id"], name="fk_invitations_tenant"),
@@ -100,10 +108,21 @@ class TenantInvitation(Base):
     accepted_identity_id: Mapped[str | None] = mapped_column(String(36))
 
 
-class ImportBatch(Base):
+class TenantDatabaseRegistry(ControlPlaneBase):
+    __tablename__ = "tenant_database_registry"
+
+    tenant_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    database_name: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    database_username: Mapped[str] = mapped_column(String(32), nullable=False, unique=True)
+    connection_secret_ref: Mapped[str] = mapped_column(String(255), nullable=False)
+    provisioning_status: Mapped[str] = mapped_column(String(20), nullable=False, default="provisioning")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+    provisioned_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class ImportBatch(TenantDataBase):
     __tablename__ = "import_batches"
     __table_args__ = (
-        ForeignKeyConstraint(["tenant_id"], ["tenants.tenant_id"], name="fk_import_batches_tenant"),
         UniqueConstraint(
             "tenant_id", "import_type", "content_sha256",
             name="uq_import_batch_tenant_type_fingerprint",
@@ -121,7 +140,7 @@ class ImportBatch(Base):
     created_by: Mapped[str] = mapped_column(String(128), nullable=False)
 
 
-class SupplierRecord(Base):
+class SupplierRecord(TenantDataBase):
     __tablename__ = "suppliers"
     __table_args__ = (
         ForeignKeyConstraint(
@@ -143,7 +162,7 @@ class SupplierRecord(Base):
     last_import_batch_id: Mapped[str] = mapped_column(String(36), nullable=False)
 
 
-class PurchaseOrderLine(Base):
+class PurchaseOrderLine(TenantDataBase):
     __tablename__ = "purchase_orders"
     __table_args__ = (
         ForeignKeyConstraint(
@@ -173,7 +192,7 @@ class PurchaseOrderLine(Base):
     last_import_batch_id: Mapped[str] = mapped_column(String(36), nullable=False)
 
 
-class GoodsReceipt(Base):
+class GoodsReceipt(TenantDataBase):
     __tablename__ = "goods_receipts"
     __table_args__ = (
         ForeignKeyConstraint(
@@ -197,7 +216,7 @@ class GoodsReceipt(Base):
     last_import_batch_id: Mapped[str] = mapped_column(String(36), nullable=False)
 
 
-class QualityInspection(Base):
+class QualityInspection(TenantDataBase):
     __tablename__ = "quality_inspections"
     __table_args__ = (
         ForeignKeyConstraint(
@@ -224,7 +243,7 @@ class QualityInspection(Base):
     last_import_batch_id: Mapped[str] = mapped_column(String(36), nullable=False)
 
 
-class MarketPriceObservation(Base):
+class MarketPriceObservation(TenantDataBase):
     __tablename__ = "market_price_observations"
     __table_args__ = (
         ForeignKeyConstraint(
@@ -255,7 +274,7 @@ class MarketPriceObservation(Base):
     source_granularity: Mapped[str] = mapped_column(String(64), nullable=False)
 
 
-class AuditEvent(Base):
+class AuditEvent(TenantDataBase):
     __tablename__ = "audit_events"
     __table_args__ = (
         ForeignKeyConstraint(
