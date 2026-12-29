@@ -348,10 +348,10 @@ def test_mysql_tenant_user_cannot_access_another_database_or_control_database():
                 f"CREATE DATABASE `{db_b}` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
             )
             connection.exec_driver_sql(
-                f"CREATE USER '{user_a}'@'%' IDENTIFIED BY '{password_a}'"
+                f"CREATE USER '{user_a}'@'%%' IDENTIFIED BY '{password_a}'"
             )
             connection.exec_driver_sql(
-                f"CREATE USER '{user_b}'@'%' IDENTIFIED BY '{password_b}'"
+                f"CREATE USER '{user_b}'@'%%' IDENTIFIED BY '{password_b}'"
             )
             connection.exec_driver_sql(
                 f"CREATE TABLE `{db_a}`.tenant_a_only (id INT PRIMARY KEY)"
@@ -360,10 +360,10 @@ def test_mysql_tenant_user_cannot_access_another_database_or_control_database():
                 f"CREATE TABLE `{db_b}`.tenant_b_only (id INT PRIMARY KEY)"
             )
             connection.exec_driver_sql(
-                f"GRANT SELECT, INSERT, UPDATE, DELETE ON `{db_a}`.* TO '{user_a}'@'%'"
+                f"GRANT SELECT, INSERT, UPDATE, DELETE ON `{db_a}`.* TO '{user_a}'@'%%'"
             )
             connection.exec_driver_sql(
-                f"GRANT SELECT, INSERT, UPDATE, DELETE ON `{db_b}`.* TO '{user_b}'@'%'"
+                f"GRANT SELECT, INSERT, UPDATE, DELETE ON `{db_b}`.* TO '{user_b}'@'%%'"
             )
 
         admin = admin_engine.url
