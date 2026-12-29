@@ -238,7 +238,7 @@ def provision_tenant_database(
             )
             connection.exec_driver_sql(
                 f"GRANT SELECT, INSERT, UPDATE, DELETE ON `{database_name}`.* "
-                f"TO '{database_username}'@'%'"
+                f"TO '{database_username}'@'%%'"
             )
 
         tenant_url = URL.create(
@@ -281,5 +281,5 @@ def drop_tenant_database_for_test(
     if not re.fullmatch(r"^[a-z][a-z0-9_]{0,31}$", database_username):
         raise TenantDatabaseAccessError("Invalid test database username.")
     with admin_engine.begin() as connection:
-        connection.exec_driver_sql(f"DROP USER IF EXISTS '{database_username}'@'%'")
+        connection.exec_driver_sql(f"DROP USER IF EXISTS '{database_username}'@'%%'")
         connection.exec_driver_sql(f"DROP DATABASE IF EXISTS `{database_name}`")
