@@ -76,6 +76,39 @@ Scenario simulations use explicit illustrative assumptions. They are not forecas
 
 Uploaded files are validated and previewed only. They do not replace the bundled dataset or persist across sessions.
 
+## Real-data onboarding (pilot)
+
+The Data & Reports workspace includes a first real-data intake path. It is designed to replace assumed supplier performance with evidence from a buyer's own operating records.
+
+### Supplier transaction history
+
+Download `fresh_supply_transaction_history_template.csv` from the app and map one row per supplier/product purchase-order line. Required data includes:
+- Purchase order and supplier identifiers
+- Product/category
+- PO date, promised delivery date and actual delivery date
+- Ordered, received and accepted quantities
+- Unit price, currency and unit of measure
+
+Fresh Supply derives delivery-on-time rate, accepted-quantity rate, rejection rate, order fill rate, average delay, lead time and historical weighted unit price. It also reports the number of delivered orders behind each metric. It does not invent financial stability, ESG, certificates, capacity or cold-chain scores when those records are absent.
+
+### Daily mandi-price benchmarks
+
+The app accepts AGMARKNET/e-NAM daily market-price exports with market, commodity, variety, arrival date and min/modal/max price. These observations provide a wholesale-market reference; they are not a supplier quotation, a retail price or a live exchange tick. Preserve the source unit (commonly INR per quintal) and compare only like-for-like commodity varieties, grades, units, markets and dates.
+
+Official source pages:
+- AGMARKNET: https://agmarknet.gov.in/
+- e-NAM Agmarknet dashboard: https://enam.gov.in/dashboard/agmarknet
+- data.gov.in mandi-price dataset: https://data.gov.in/catalog/current-daily-price-various-commodities-various-markets-mandi
+
+The current flow uses file exports. Do not assume the data.gov.in API is enabled for every resource; confirm API availability and access with the portal before building a production connector.
+
+### Important source boundaries
+
+- Supplier-specific delivery, rejection, accepted quantity, negotiated price, capacity and order history come from the buyer's ERP/procurement records or supplier-submitted updates. There is no public feed that reliably exposes these private facts for arbitrary suppliers.
+- Weather and news feeds are external context, not confirmation that a specific supplier, farm, route or shipment is affected.
+- The current import preview is session-scoped and does not yet replace the synthetic supplier model in all workspaces. It is a controlled first step toward a customer-specific data model.
+- Before commercial use, obtain the appropriate data licence and API terms. Open-Meteo's free tier is restricted to non-commercial use; its commercial plans provide a commercial-use licence. IMD also publishes an API portal and its published response to an RTI request states that its APIs were being provided free for non-commercial use. Do not assume either free tier is suitable for a paid Fresh Supply service.
+
 ## Run in GitHub Codespaces or locally
 
 1. Open the `fresh_supply_project` folder.
