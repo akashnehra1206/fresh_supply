@@ -423,7 +423,7 @@ def build_real_supplier_scorecard(tables: dict[str, pd.DataFrame]) -> pd.DataFra
         result["country"].astype("string").fillna("")
         .where(result["country"].notna(), result["state"].astype("string").fillna(""))
     )
-    result["region"] = result["region"].replace("", pd.NA)
+    result["region"] = result["region"].replace("", pd.NA).fillna("Location not supplied")
     result["price_competitiveness"] = pd.Series(pd.NA, index=result.index, dtype="Float64")
     result["price_comparison_group_count"] = 0
     result["price_comparison_status"] = "Not enough comparable suppliers"
