@@ -18,12 +18,12 @@ from src.identity import (
     resolve_authenticated_access,
     role_can_write,
 )
-from src.persistence import Base, TenantInvitation, TenantMembership, UserIdentity
+from src.persistence import ControlPlaneBase, TenantInvitation, TenantMembership, UserIdentity
 
 
 def make_engine():
     engine = create_engine("sqlite+pysqlite:///:memory:", future=True)
-    Base.metadata.create_all(engine)
+    ControlPlaneBase.metadata.create_all(engine)
     return engine
 
 
