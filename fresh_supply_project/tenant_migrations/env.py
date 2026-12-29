@@ -14,9 +14,12 @@ if config.config_file_name is not None:
 
 target_metadata = TenantDataBase.metadata
 
-tenant_database_url = os.getenv("FRESH_SUPPLY_TENANT_MIGRATION_DATABASE_URL")
-if tenant_database_url:
-    config.set_main_option("sqlalchemy.url", tenant_database_url.replace("%", "%%"))
+configured_url = config.get_main_option("sqlalchemy.url")
+placeholder_url = "mysql+pymysql://tenant_user:replace_me@localhost:3306/tenant_db"
+if not configured_url or configured_url == placeholder_url:
+    tenant_database_url = os.getenv("FRESH_SUPPLY_TENANT_MIGRATION_DATABASE_URL")
+    if tenant_database_url:
+        config.set_main_option("sqlalchemy.url", tenant_database_url.replace("%", "%%"))
 
 
 def run_migrations_offline() -> None:
