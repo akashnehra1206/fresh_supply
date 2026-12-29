@@ -53,8 +53,8 @@ def main() -> int:
     output_path = Path(
         args.secret_output_file or f"/tmp/fresh-supply-{slug}-tenant-secret.env"
     ).expanduser().resolve()
-    project_root = Path(__file__).resolve().parents[1]
-    if project_root in output_path.parents:
+    repository_root = Path(__file__).resolve().parents[2]
+    if repository_root in output_path.parents:
         parser.error("The secret output file must be outside the repository.")
     if output_path.exists():
         parser.error(f"Secret output file already exists: {output_path}")
