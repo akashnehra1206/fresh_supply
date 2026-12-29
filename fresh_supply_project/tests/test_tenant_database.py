@@ -436,7 +436,6 @@ def test_provisioning_creates_migrated_database_and_dml_only_runtime_user():
             connection_secret_ref=secret_ref,
         )
 
-        registry_route_check = resolve_tenant_database_route
         with Session(control_engine) as session, session.begin():
             session.add(
                 UserIdentity(
@@ -461,12 +460,11 @@ def test_provisioning_creates_migrated_database_and_dml_only_runtime_user():
                 )
             )
 
-        route = registry_route_check(
+        route = resolve_tenant_database_route(
             control_engine,
             identity_id=f"user-{suffix}",
             tenant_id=tenant_id,
         )
-        assert route.provisioning_status if hasattr(route, "provisioning_status") else route.database_name == database_name
         assert route.database_name == database_name
         assert route.database_username == database_username
         assert route.connection_secret_ref == secret_ref
@@ -517,10 +515,6 @@ def test_provisioning_creates_migrated_database_and_dml_only_runtime_user():
             database_username=database_username,
         )
         with Session(control_engine) as session, session.begin():
-            session.execute(
-                select(TenantDatabaseRegistry)
-                .where(TenantDatabaseRegistry.tenant_id == tenant_id)
-            ).scalar_one_or_none()
             registry = session.get(TenantDatabaseRegistry, tenant_id)
             if registry is not None:
                 session.delete(registry)
