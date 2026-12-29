@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from src.real_data import (
-    derive_supplier_performance_from_tables, goods_receipt_template,
+    build_real_supplier_scorecard, derive_supplier_performance_from_tables, goods_receipt_template,
     market_price_template, prepare_market_price_data,
     purchase_order_template, quality_inspection_template, supplier_template,
     validate_procurement_tables,
@@ -176,3 +176,61 @@ def test_market_price_template_has_expected_schema():
         "arrival_date", "state", "district", "market", "commodity",
         "variety", "min_price", "modal_price", "max_price", "price_unit",
     ]
+
+
+
+def test_real_supplier_scorecard_keeps_unverified_dimensions_missing_and_builds_peer_price():
+    tables = sample_tables()
+    # Add a second supplier with an observed tomato PO price so the relative
+    # price indicator can be calculated for a like-for-like comparison.
+    tables["purchase_orders"].loc[
+        tables["purchase_orders"]["supplier_id"].eq("S-2"), "unit_price"
+    ] = 28
+    tables["purchase_orders"].loc[
+        tables["purchase_orders"]["supplier_id"].eq("S-2"), "quantity_ordered"
+    ] = 50
+
+    scorecard = build_real_supplier_scorecard(tables)
+    supplier_a = scorecard[scorecard["supplier_id"].eq("S-1")].iloc[0]
+    supplier_b = scorecard[scorecard["supplier_id"].eq("S-2")].iloc[0]
+
+    assert supplier_a["supplier_product_key"] != supplier_b["supplier_product_key"]
+    assert supplier_a["delivery_score"] == pytest.approx(35.71)
+    assert supplier_a["quality_score"] == pytest.approx(91.79)
+    assert supplier_a["financial_stability"] is pd.NA or pd.isna(supplier_a["financial_stability"])
+    assert pd.isna(supplier_a["sustainability_score"])
+    assert pd.isna(supplier_a["certification_score"])
+    assert pd.isna(supplier_a["risk_score"])
+    assert supplier_a["risk_level"] == "Not assessed"
+    assert supplier_a["data_mode"] == "workspace"
+    assert supplier_a["price_comparison_group_count"] == 2
+    assert supplier_b["price_competitiveness"] > supplier_a["price_competitiveness"]
+    assert supplier_a["price_comparison_status"] == "Relative historical PO price"
+
+
+def test_real_supplier_scorecard_does_not_create_price_score_without_peer():
+    tables = sample_tables()
+    tables["purchase_orders"] = tables["purchase_orders"][
+        tables["purchase_orders"]["supplier_id"].eq("S-1")
+    ].copy()
+    supplier_ids = set(tables["purchase_orders"]["supplier_id"])
+    tables["suppliers"] = tables["suppliers"][
+        tables["suppliers"]["supplier_id"].isin(supplier_ids)
+    ].copy()
+    valid_lines = set(zip(
+        tables["purchase_orders"]["purchase_order_id"],
+        tables["purchase_orders"]["po_line_id"],
+    ))
+    tables["goods_receipts"] = tables["goods_receipts"].loc[
+        tables["goods_receipts"].apply(
+            lambda row: (row["purchase_order_id"], row["po_line_id"]) in valid_lines, axis=1
+        )
+    ].copy()
+    receipt_ids = set(tables["goods_receipts"]["receipt_id"])
+    tables["quality_inspections"] = tables["quality_inspections"][
+        tables["quality_inspections"]["receipt_id"].isin(receipt_ids)
+    ].copy()
+
+    scorecard = build_real_supplier_scorecard(tables)
+    assert scorecard["price_competitiveness"].isna().all()
+    assert scorecard["price_comparison_status"].eq("Not enough comparable suppliers").all()
