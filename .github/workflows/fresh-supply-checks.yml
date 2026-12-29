@@ -25,16 +25,19 @@ jobs:
   test:
     name: test
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
-      FRESH_SUPPLY_DATABASE_URL: mysql+pymysql://root:root-password@127.0.0.1:3306/fresh_supply_test
-      FRESH_SUPPLY_TEST_DATABASE_URL: mysql+pymysql://root:root-password@127.0.0.1:3306/fresh_supply_test
+      FRESH_SUPPLY_CONTROL_DATABASE_URL: mysql+pymysql://root:root-password@127.0.0.1:3306/fresh_supply_control_test
+      FRESH_SUPPLY_DATABASE_URL: mysql+pymysql://root:root-password@127.0.0.1:3306/fresh_supply_control_test
+      FRESH_SUPPLY_TEST_DATABASE_URL: mysql+pymysql://root:root-password@127.0.0.1:3306/fresh_supply_tenant_test
+      FRESH_SUPPLY_TENANT_MIGRATION_DATABASE_URL: mysql+pymysql://root:root-password@127.0.0.1:3306/fresh_supply_tenant_test
+      FRESH_SUPPLY_MYSQL_ADMIN_URL: mysql+pymysql://root:root-password@127.0.0.1:3306/mysql
     services:
       mysql:
         image: mysql:8.4
         env:
           MYSQL_ROOT_PASSWORD: root-password
-          MYSQL_DATABASE: fresh_supply_test
+          MYSQL_DATABASE: fresh_supply_control_test
         ports:
           - 3306:3306
         options: >-
@@ -56,14 +59,33 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Compile application
         working-directory: fresh_supply_project
-        run: python -m compileall -q app.py src tests migrations
+        run: python -m compileall -q app.py src tests migrations tenant_migrations
       - name: Validate Codespaces configuration
         run: |
           python -m json.tool .devcontainer/devcontainer.json > /dev/null
           docker compose -f .devcontainer/docker-compose.yml config --quiet
-      - name: Apply MySQL schema migrations
+      - name: Create isolated tenant test database
+        working-directory: fresh_supply_project
+        run: |
+          python - <<'PY'
+          import os
+          from sqlalchemy import create_engine
+          engine = create_engine(os.environ["FRESH_SUPPLY_MYSQL_ADMIN_URL"])
+          try:
+              with engine.begin() as connection:
+                  connection.exec_driver_sql(
+                      "CREATE DATABASE IF NOT EXISTS fresh_supply_tenant_test "
+                      "CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
+                  )
+          finally:
+              engine.dispose()
+          PY
+      - name: Apply control-plane schema migrations
         working-directory: fresh_supply_project
         run: alembic upgrade head
+      - name: Apply tenant procurement schema migrations
+        working-directory: fresh_supply_project
+        run: alembic -c alembic_tenant.ini upgrade head
       - name: Run tests
         working-directory: fresh_supply_project
         run: pytest -q
