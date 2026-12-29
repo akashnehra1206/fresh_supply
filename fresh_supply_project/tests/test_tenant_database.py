@@ -18,14 +18,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.identity import provision_tenant
 from src.persistence import (
     ControlPlaneBase,
+    Tenant,
     TenantDatabaseRegistry,
     TenantMembership,
     UserIdentity,
     create_database_engine,
+    load_procurement_tables,
+    save_procurement_import,
 )
 from src.tenant_database import (
     TenantDatabaseAccessError,
     drop_tenant_database_for_test,
+    provision_tenant_database,
     resolve_tenant_database_route,
     resolve_tenant_database_url,
 )
@@ -166,6 +170,150 @@ def test_secret_reference_is_not_read_for_unknown_or_inactive_membership():
     assert called == []
 
 
+def test_operator_provisioned_database_supports_runtime_dml_but_not_ddl():
+    admin_url = os.getenv("FRESH_SUPPLY_MYSQL_ADMIN_URL")
+    control_url = os.getenv("FRESH_SUPPLY_CONTROL_DATABASE_URL")
+    if not admin_url or not control_url:
+        pytest.skip("MySQL admin and control-plane URLs are required for provisioning integration tests.")
+
+    control_engine = create_database_engine(control_url)
+    admin_engine = create_database_engine(admin_url)
+    suffix = uuid.uuid4().hex[:12]
+    tenant_id = f"provision-test-{suffix}"
+    identity_id = str(uuid.uuid4())
+    database_name = f"fs_tenant_{suffix}"
+    database_username = f"fsu_{suffix}"
+    database_password = secrets.token_urlsafe(32)
+    secret_ref = f"FRESH_SUPPLY_TEST_TENANT_URL_{suffix.upper()}"
+    tenant_engine = None
+
+    try:
+        provision_tenant(control_engine, tenant_id=tenant_id, tenant_name="Provisioning integration test")
+        with Session(control_engine) as session, session.begin():
+            session.add(
+                UserIdentity(
+                    identity_id=identity_id,
+                    issuer="https://accounts.example.test",
+                    subject=f"subject-{identity_id}",
+                    email=f"{identity_id}@example.test",
+                    display_name="Provisioning Test User",
+                    email_verified=True,
+                    status="active",
+                    created_at=datetime.utcnow(),
+                )
+            )
+            session.add(
+                TenantMembership(
+                    membership_id=str(uuid.uuid4()),
+                    tenant_id=tenant_id,
+                    identity_id=identity_id,
+                    role="owner",
+                    status="active",
+                    joined_at=datetime.utcnow(),
+                )
+            )
+
+        connection_url = provision_tenant_database(
+            control_engine,
+            admin_engine,
+            tenant_id=tenant_id,
+            database_name=database_name,
+            database_username=database_username,
+            database_password=database_password,
+            connection_secret_ref=secret_ref,
+        )
+        route = resolve_tenant_database_route(
+            control_engine, identity_id=identity_id, tenant_id=tenant_id
+        )
+        resolved_url = resolve_tenant_database_url(
+            route,
+            secret_resolver=lambda key: connection_url if key == secret_ref else None,
+        )
+        tenant_engine = create_database_engine(resolved_url)
+
+        suppliers = pd.DataFrame([{
+            "supplier_id": "SUP-ISO-1", "supplier_name": "Isolated Tenant Farms",
+            "country": "India", "state": "Uttar Pradesh", "district": "Agra", "city": "Agra",
+        }])
+        purchase_orders = pd.DataFrame([{
+            "purchase_order_id": "PO-ISO-1", "po_line_id": "1", "supplier_id": "SUP-ISO-1",
+            "category": "Vegetables", "product": "Tomatoes", "order_date": "2026-12-01",
+            "promised_delivery_date": "2026-12-04", "quantity_ordered": 100,
+            "unit_price": 30, "currency": "INR", "unit": "kg",
+        }])
+        receipts = pd.DataFrame(columns=[
+            "receipt_id", "purchase_order_id", "po_line_id", "receipt_date", "quantity_received",
+        ])
+        inspections = pd.DataFrame(columns=[
+            "inspection_id", "receipt_id", "inspection_date", "quantity_inspected",
+            "quantity_accepted", "quantity_rejected", "grade", "defect_notes",
+        ])
+        saved = save_procurement_import(
+            tenant_engine,
+            tenant_id=tenant_id,
+            tables={
+                "suppliers": suppliers,
+                "purchase_orders": purchase_orders,
+                "goods_receipts": receipts,
+                "quality_inspections": inspections,
+            },
+            created_by=identity_id,
+        )
+        assert saved["created"] is True
+        loaded = load_procurement_tables(tenant_engine, tenant_id=tenant_id)
+        assert loaded["suppliers"].iloc[0]["supplier_name"] == "Isolated Tenant Farms"
+
+        # The application account may read and write data but cannot change schema.
+        with pytest.raises(OperationalError):
+            with tenant_engine.begin() as connection:
+                connection.exec_driver_sql("CREATE TABLE forbidden_ddl (id INT PRIMARY KEY)")
+
+        # The tenant credential cannot connect to the control-plane database.
+        control_base = make_url(control_url)
+        restricted_control_url = URL.create(
+            "mysql+pymysql",
+            username=database_username,
+            password=database_password,
+            host=admin_engine.url.host,
+            port=admin_engine.url.port or 3306,
+            database=control_base.database,
+        )
+        restricted_control_engine = create_database_engine(
+            restricted_control_url.render_as_string(hide_password=False)
+        )
+        try:
+            with pytest.raises(OperationalError):
+                with restricted_control_engine.connect() as connection:
+                    connection.exec_driver_sql("SELECT 1")
+        finally:
+            restricted_control_engine.dispose()
+    finally:
+        if tenant_engine is not None:
+            tenant_engine.dispose()
+        drop_tenant_database_for_test(
+            admin_engine, database_name=database_name, database_username=database_username
+        )
+        with Session(control_engine) as session, session.begin():
+            session.execute(
+                __import__("sqlalchemy").delete(TenantDatabaseRegistry)
+                .where(TenantDatabaseRegistry.tenant_id == tenant_id)
+            )
+            session.execute(
+                __import__("sqlalchemy").delete(TenantMembership)
+                .where(TenantMembership.tenant_id == tenant_id)
+            )
+            session.execute(
+                __import__("sqlalchemy").delete(UserIdentity)
+                .where(UserIdentity.identity_id == identity_id)
+            )
+            session.execute(
+                __import__("sqlalchemy").delete(Tenant)
+                .where(Tenant.tenant_id == tenant_id)
+            )
+        control_engine.dispose()
+        admin_engine.dispose()
+
+
 def test_mysql_tenant_user_cannot_access_another_database_or_control_database():
     admin_url = os.getenv("FRESH_SUPPLY_MYSQL_ADMIN_URL")
     control_url = os.getenv("FRESH_SUPPLY_CONTROL_DATABASE_URL")
@@ -194,10 +342,16 @@ def test_mysql_tenant_user_cannot_access_another_database_or_control_database():
                 f"CREATE USER '{user_b}'@'%' IDENTIFIED BY '{password_b}'"
             )
             connection.exec_driver_sql(
-                f"GRANT ALL PRIVILEGES ON `{db_a}`.* TO '{user_a}'@'%'"
+                f"CREATE TABLE `{db_a}`.tenant_a_only (id INT PRIMARY KEY)"
             )
             connection.exec_driver_sql(
-                f"GRANT ALL PRIVILEGES ON `{db_b}`.* TO '{user_b}'@'%'"
+                f"CREATE TABLE `{db_b}`.tenant_b_only (id INT PRIMARY KEY)"
+            )
+            connection.exec_driver_sql(
+                f"GRANT SELECT, INSERT, UPDATE, DELETE ON `{db_a}`.* TO '{user_a}'@'%'"
+            )
+            connection.exec_driver_sql(
+                f"GRANT SELECT, INSERT, UPDATE, DELETE ON `{db_b}`.* TO '{user_b}'@'%'"
             )
 
         admin = admin_engine.url
@@ -213,7 +367,6 @@ def test_mysql_tenant_user_cannot_access_another_database_or_control_database():
         engine_a = create_database_engine(tenant_url_a.render_as_string(hide_password=False))
         tenant_engines.append(engine_a)
         with engine_a.connect() as connection:
-            connection.exec_driver_sql("CREATE TABLE tenant_a_only (id INT PRIMARY KEY)")
             connection.exec_driver_sql("INSERT INTO tenant_a_only (id) VALUES (1)")
             assert connection.exec_driver_sql("SELECT id FROM tenant_a_only").scalar_one() == 1
 
