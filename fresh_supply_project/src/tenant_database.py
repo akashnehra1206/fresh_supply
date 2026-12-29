@@ -154,10 +154,11 @@ def provision_tenant_database(
     database_password: str,
     connection_secret_ref: str,
 ) -> str:
-    """Create a tenant database and a restricted MySQL user, then migrate it.
+    """Create and migrate a tenant schema, then grant a restricted runtime user.
 
-    The admin engine is provisioning-only. The returned URL is intended to be
-    written to a secret store by the operator and is never persisted in MySQL.
+    Schema creation and migrations use the provisioning-only administrator.
+    The runtime user receives only SELECT/INSERT/UPDATE/DELETE privileges.
+    The returned URL is intended for a secret store and is never persisted in MySQL.
     """
     tenant_id = str(tenant_id).strip()
     database_name = str(database_name).strip()
@@ -199,29 +200,39 @@ def provision_tenant_database(
             )
         )
 
-    created_database = False
-    created_user = False
     try:
+        admin_url = admin_engine.url
+        if admin_url.get_backend_name() != "mysql":
+            raise TenantDatabaseAccessError("Tenant database provisioning requires a MySQL administrator connection.")
+
+        # Create the tenant schema with the provisioning-only administrator.
         with admin_engine.begin() as connection:
-            # Identifiers have been strictly validated above; credentials are
-            # bound parameters rather than interpolated into SQL.
             connection.exec_driver_sql(
                 f"CREATE DATABASE `{database_name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
             )
-            created_database = True
-            # database_password is validated above to contain only URL-safe
-            # characters, so it can be safely quoted as a MySQL string literal.
-            # Avoid DB-API percent placeholders in a statement containing the
-            # literal MySQL host wildcard '@%'.
+
+        # Apply the tenant schema using the administrator, not the restricted
+        # application account. The runtime user is created only after migrations
+        # complete and receives data-only privileges.
+        migration_url = admin_url.set(database=database_name)
+        project_root = Path(__file__).resolve().parents[1]
+        migration_config = Config(str(project_root / "alembic_tenant.ini"))
+        migration_config.set_main_option(
+            "sqlalchemy.url",
+            migration_url.render_as_string(hide_password=False).replace("%", "%%"),
+        )
+        command.upgrade(migration_config, "head")
+
+        with admin_engine.begin() as connection:
             connection.exec_driver_sql(
-                f"CREATE USER '{database_username}'@'%' IDENTIFIED BY '{database_password}'"
+                f"CREATE USER '{database_username}'@'%' IDENTIFIED BY %s",
+                (database_password,),
             )
-            created_user = True
             connection.exec_driver_sql(
-                f"GRANT ALL PRIVILEGES ON `{database_name}`.* TO '{database_username}'@'%'"
+                f"GRANT SELECT, INSERT, UPDATE, DELETE ON `{database_name}`.* "
+                f"TO '{database_username}'@'%'"
             )
 
-        admin_url = admin_engine.url
         tenant_url = URL.create(
             "mysql+pymysql",
             username=database_username,
@@ -231,13 +242,6 @@ def provision_tenant_database(
             database=database_name,
             query=dict(admin_url.query),
         )
-        project_root = Path(__file__).resolve().parents[1]
-        migration_config = Config(str(project_root / "alembic_tenant.ini"))
-        migration_config.set_main_option(
-            "sqlalchemy.url",
-            tenant_url.render_as_string(hide_password=False).replace("%", "%%"),
-        )
-        command.upgrade(migration_config, "head")
 
         with Session(control_engine) as session, session.begin():
             registry = session.get(TenantDatabaseRegistry, tenant_id)
@@ -247,7 +251,6 @@ def provision_tenant_database(
             registry.provisioned_at = datetime.utcnow()
 
         return tenant_url.render_as_string(hide_password=False)
-
     except Exception:
         with Session(control_engine) as session, session.begin():
             registry = session.get(TenantDatabaseRegistry, tenant_id)
