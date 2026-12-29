@@ -169,7 +169,7 @@ def test_procurement_import_persists_linked_records_and_derives_metrics(mysql_co
 
 
 def test_reimporting_identical_procurement_file_is_idempotent(mysql_context):
-    engine, tenant_id = mysql_context
+    engine, tenant_id, control_engine = mysql_context
     tables = procurement_tables()
 
     first = save_procurement_import(
