@@ -10,6 +10,7 @@ from typing import Any, Mapping
 
 import pandas as pd
 from sqlalchemy import (
+    Boolean,
     Date,
     DateTime,
     ForeignKeyConstraint,
@@ -35,9 +36,74 @@ class Base(DeclarativeBase):
     pass
 
 
+class Tenant(Base):
+    __tablename__ = "tenants"
+
+    tenant_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class UserIdentity(Base):
+    __tablename__ = "user_identities"
+    __table_args__ = (
+        UniqueConstraint("issuer", "subject", name="uq_user_identity_issuer_subject"),
+        Index("ix_user_identity_email", "email"),
+    )
+
+    identity_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    issuer: Mapped[str] = mapped_column(String(255), nullable=False)
+    subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    email: Mapped[str] = mapped_column(String(254), nullable=False)
+    display_name: Mapped[str | None] = mapped_column(String(255))
+    email_verified: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class TenantMembership(Base):
+    __tablename__ = "tenant_memberships"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id"], ["tenants.tenant_id"], name="fk_memberships_tenant"),
+        ForeignKeyConstraint(["identity_id"], ["user_identities.identity_id"], name="fk_memberships_identity"),
+        Index("ix_memberships_identity_status", "identity_id", "status"),
+        UniqueConstraint("tenant_id", "identity_id", name="uq_tenant_membership_identity"),
+    )
+
+    membership_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    identity_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    role: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    joined_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class TenantInvitation(Base):
+    __tablename__ = "tenant_invitations"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id"], ["tenants.tenant_id"], name="fk_invitations_tenant"),
+        ForeignKeyConstraint(["accepted_identity_id"], ["user_identities.identity_id"], name="fk_invitations_identity"),
+        Index("ix_invitations_email_status", "email_normalized", "status"),
+    )
+
+    invitation_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    email_normalized: Mapped[str] = mapped_column(String(254), nullable=False)
+    role: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    invited_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime)
+    accepted_identity_id: Mapped[str | None] = mapped_column(String(36))
+
+
 class ImportBatch(Base):
     __tablename__ = "import_batches"
     __table_args__ = (
+        ForeignKeyConstraint(["tenant_id"], ["tenants.tenant_id"], name="fk_import_batches_tenant"),
         UniqueConstraint(
             "tenant_id", "import_type", "content_sha256",
             name="uq_import_batch_tenant_type_fingerprint",
