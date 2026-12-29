@@ -1,10 +1,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+import re
 from typing import Callable
+import uuid
 
-from sqlalchemy import select
-from sqlalchemy.engine import make_url
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import select, text
+from sqlalchemy.engine import URL, make_url
 from sqlalchemy.orm import Session
 
 from src.persistence import (
@@ -135,3 +141,131 @@ def create_tenant_database_engine(
     )
     database_url = resolve_tenant_database_url(route, secret_resolver=secret_resolver)
     return create_database_engine(database_url)
+
+
+
+def provision_tenant_database(
+    control_engine,
+    admin_engine,
+    *,
+    tenant_id: str,
+    database_name: str,
+    database_username: str,
+    database_password: str,
+    connection_secret_ref: str,
+) -> str:
+    """Create a tenant database and a restricted MySQL user, then migrate it.
+
+    The admin engine is provisioning-only. The returned URL is intended to be
+    written to a secret store by the operator and is never persisted in MySQL.
+    """
+    tenant_id = str(tenant_id).strip()
+    database_name = str(database_name).strip()
+    database_username = str(database_username).strip()
+    connection_secret_ref = str(connection_secret_ref).strip()
+
+    identifier_pattern = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
+    username_pattern = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
+    if not tenant_id or len(tenant_id) > 64:
+        raise TenantDatabaseAccessError("A valid tenant ID is required.")
+    if not identifier_pattern.fullmatch(database_name):
+        raise TenantDatabaseAccessError("Database names must use lowercase letters, numbers and underscores.")
+    if not username_pattern.fullmatch(database_username):
+        raise TenantDatabaseAccessError("MySQL usernames must use lowercase letters, numbers and underscores.")
+    if len(database_password) < 24 or not re.fullmatch(r"[A-Za-z0-9_-]+", database_password):
+        raise TenantDatabaseAccessError("Use a URL-safe tenant database password of at least 24 characters.")
+    if not connection_secret_ref or len(connection_secret_ref) > 255:
+        raise TenantDatabaseAccessError("A valid connection secret reference is required.")
+
+    with Session(control_engine) as session:
+        tenant = session.get(Tenant, tenant_id)
+        existing = session.get(TenantDatabaseRegistry, tenant_id)
+        if tenant is None or tenant.status != "active":
+            raise TenantDatabaseAccessError("The tenant must exist and be active before its database is provisioned.")
+        if existing is not None:
+            raise TenantDatabaseAccessError("A tenant database registry entry already exists; use an explicit repair workflow.")
+
+    # Reserve the registry record first. A non-ready record cannot be routed to
+    # by the application while provisioning is incomplete.
+    with Session(control_engine) as session, session.begin():
+        session.add(
+            TenantDatabaseRegistry(
+                tenant_id=tenant_id,
+                database_name=database_name,
+                database_username=database_username,
+                connection_secret_ref=connection_secret_ref,
+                provisioning_status="provisioning",
+                created_at=datetime.utcnow(),
+            )
+        )
+
+    created_database = False
+    created_user = False
+    try:
+        with admin_engine.begin() as connection:
+            # Identifiers have been strictly validated above; credentials are
+            # bound parameters rather than interpolated into SQL.
+            connection.exec_driver_sql(
+                f"CREATE DATABASE `{database_name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
+            )
+            created_database = True
+            connection.exec_driver_sql(
+                f"CREATE USER '{database_username}'@'%' IDENTIFIED BY %s",
+                (database_password,),
+            )
+            created_user = True
+            connection.exec_driver_sql(
+                f"GRANT ALL PRIVILEGES ON `{database_name}`.* TO '{database_username}'@'%'"
+            )
+
+        admin_url = admin_engine.url
+        tenant_url = URL.create(
+            "mysql+pymysql",
+            username=database_username,
+            password=database_password,
+            host=admin_url.host,
+            port=admin_url.port or 3306,
+            database=database_name,
+            query=dict(admin_url.query),
+        )
+        project_root = Path(__file__).resolve().parents[1]
+        migration_config = Config(str(project_root / "alembic_tenant.ini"))
+        migration_config.set_main_option(
+            "sqlalchemy.url",
+            tenant_url.render_as_string(hide_password=False).replace("%", "%%"),
+        )
+        command.upgrade(migration_config, "head")
+
+        with Session(control_engine) as session, session.begin():
+            registry = session.get(TenantDatabaseRegistry, tenant_id)
+            if registry is None:
+                raise TenantDatabaseAccessError("Tenant database registry entry disappeared during provisioning.")
+            registry.provisioning_status = "ready"
+            registry.provisioned_at = datetime.utcnow()
+
+        return tenant_url.render_as_string(hide_password=False)
+
+    except Exception:
+        with Session(control_engine) as session, session.begin():
+            registry = session.get(TenantDatabaseRegistry, tenant_id)
+            if registry is not None:
+                registry.provisioning_status = "failed"
+        # Deliberately do not automatically drop a partially migrated database.
+        # An operator can inspect and clean it up without risking data loss.
+        raise
+
+
+def drop_tenant_database_for_test(
+    admin_engine,
+    *,
+    database_name: str,
+    database_username: str,
+) -> None:
+    """Test helper only: remove a database/user after isolation integration tests."""
+    if not re.fullmatch(r"^[a-z][a-z0-9_]{0,62}$", database_name):
+        raise TenantDatabaseAccessError("Invalid test database identifier.")
+    if not re.fullmatch(r"^[a-z][a-z0-9_]{0,31}$", database_username):
+        raise TenantDatabaseAccessError("Invalid test database username.")
+    with admin_engine.begin() as connection:
+        connection.exec_driver_sql(f"DROP USER IF EXISTS '{database_username}'@'%'")
+        connection.exec_driver_sql(f"DROP DATABASE IF EXISTS `{database_name}`")
