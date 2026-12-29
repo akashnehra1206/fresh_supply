@@ -13,7 +13,7 @@
     }
   },
   "postCreateCommand": "python -m pip install --upgrade pip && python -m pip install -r fresh_supply_project/requirements.txt",
-  "postStartCommand": "cd fresh_supply_project && alembic upgrade head && alembic -c alembic_tenant.ini upgrade head",
+  "postStartCommand": "cd fresh_supply_project && alembic upgrade head",
   "customizations": {
     "vscode": {
       "extensions": [
