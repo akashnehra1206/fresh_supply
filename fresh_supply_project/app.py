@@ -442,10 +442,9 @@ def filtered_real_suppliers(frame: pd.DataFrame, key: str) -> pd.DataFrame:
     evidence_filter = c3.selectbox(
         "Evidence coverage", evidence_options, key=f"{key}_real_evidence"
     )
-    result = frame[
-        frame["category"].astype(str).isin(selected_categories)
-        & frame["region"].astype("string").isin(selected_locations)
-    ].copy()
+    result = frame[frame["category"].astype(str).isin(selected_categories)].copy()
+    if locations:
+        result = result[result["region"].astype("string").isin(selected_locations)].copy()
     if evidence_filter == "Rankable":
         result = result[result["rank"].notna()]
     elif evidence_filter == "Insufficient evidence":
@@ -864,8 +863,41 @@ with st.expander("Quick guide: how to use Fresh Supply", expanded=page == "Execu
         quick_step("04 · Check before action", "Review risk, news and evidence", "Check supplier risk, recent disruption headlines, ESG signals and the evidence needed before selection.")
     st.caption("Overall supplier score measures performance across six weighted dimensions. Risk is a separate view of possible exposure, not a seventh scorecard dimension.")
 
-if page == "Executive cockpit":
-    hero("Start here · executive dashboard", "Understand your supplier portfolio.", "A simple overview of supplier performance, potential exposure and sourcing options. Use the workspaces on the left to move from an overall view to a supplier decision.")
+REAL_DATA_SUPPORTED_PAGES = {
+    "Executive cockpit",
+    "Supplier directory",
+    "Supplier 360°",
+    "Smart scorecard",
+    "Supplier comparison",
+    "Data quality & imports",
+}
+
+if workspace_mode and page not in REAL_DATA_SUPPORTED_PAGES:
+    hero(
+        "Workspace data · capability pending",
+        "This workspace needs additional verified records.",
+        "Fresh Supply is currently using this customer's saved purchase, receipt and inspection history. We have not substituted synthetic values for missing commercial, financial, ESG, certification, capacity or risk evidence.",
+    )
+    st.info(
+        "This module is available in Demo dataset mode. To enable it for Workspace data, connect and validate the specific records it needs. "
+        "Switch to Demo dataset in the sidebar to explore the illustrative workflow."
+    )
+    section_header("Available evidence for this workspace")
+    st.dataframe(
+        real_supplier_view(scored),
+        use_container_width=True,
+        hide_index=True,
+    )
+    st.caption(
+        "Supported now: actual supplier delivery, accepted/rejected quantity, inspection coverage, historical PO price, and evidence-aware supplier scoring. "
+        "Not inferred: financial health, independent ESG, certificate validity, current supplier capacity, cold-chain capability or confirmed disruption exposure."
+    )
+
+elif page == "Executive cockpit" and workspace_mode:
+    render_real_executive_cockpit(scored)
+
+elif page == "Executive cockpit":
+    hero("Start here · executive dashboard", "Understand your supplier portfolio.", "A simple overview of supplier performance, potential exposure and sourcing options.")
     data = filtered_suppliers(scored, "exec")
     avg_score = safe_mean(data, "composite_score")
     high_risk = int((data["risk_level"] == "High").sum()) if len(data) else 0
