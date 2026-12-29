@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from pathlib import Path
 
@@ -61,6 +60,7 @@ def main() -> int:
     print(f"Invitation created for: {args.invite_email.strip().casefold()}")
     print(f"Role: {args.role}")
     print(f"Invitation ID: {invitation_id}")
+    print("No email is sent automatically. Share the app sign-in URL with the user.")
     print("The invited user must sign in with the same verified email address.")
     return 0
 
