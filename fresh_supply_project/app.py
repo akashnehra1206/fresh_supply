@@ -1763,6 +1763,48 @@ elif page == "Data quality & imports":
             st.error(f"Could not process market-price data: {exc}")
 
     real_market_data = st.session_state.get("real_market_price_preview")
+    if real_persistence_enabled and real_database_url and real_tenant_id:
+        with st.container(border=True):
+            section_header("Save market-price benchmarks to MySQL")
+            market_save_col, market_load_col = st.columns(2)
+            with market_save_col:
+                save_market_clicked = st.button(
+                    "Save validated market prices",
+                    key="save_market_prices_to_mysql",
+                    disabled=not isinstance(real_market_data, pd.DataFrame) or real_market_data.empty,
+                    use_container_width=True,
+                )
+            with market_load_col:
+                load_market_clicked = st.button(
+                    "Load saved market prices",
+                    key="load_market_prices_from_mysql",
+                    use_container_width=True,
+                )
+            try:
+                real_db_engine = cached_database_engine(real_database_url)
+                if save_market_clicked and isinstance(real_market_data, pd.DataFrame) and not real_market_data.empty:
+                    saved_market = save_market_price_import(
+                        real_db_engine,
+                        tenant_id=real_tenant_id,
+                        frame=real_market_data,
+                        source_filename=st.session_state.get("real_market_price_filename", "market-price-upload"),
+                        created_by=os.getenv("FRESH_SUPPLY_ACTOR_ID", "codespaces-user"),
+                    )
+                    if saved_market["created"]:
+                        st.success(f"Saved {saved_market['row_counts']['market_price_observations']:,} market-price observations. Batch: {saved_market['batch_id']}")
+                    else:
+                        st.info(f"This exact market-price dataset was already saved. Batch: {saved_market['batch_id']}")
+                if load_market_clicked:
+                    saved_market_data = load_market_price_observations(real_db_engine, tenant_id=real_tenant_id)
+                    if saved_market_data.empty:
+                        st.info("No saved market-price observations were found.")
+                    else:
+                        st.session_state["real_market_price_preview"] = saved_market_data
+                        st.success(f"Loaded {len(saved_market_data):,} market-price observations from MySQL.")
+                        st.rerun()
+            except Exception as exc:
+                st.error(f"Could not save or load market-price data from MySQL: {exc}")
+
     if isinstance(real_market_data, pd.DataFrame) and not real_market_data.empty:
         latest_market_date = real_market_data["arrival_date"].max()
         m1, m2, m3 = st.columns(3)
