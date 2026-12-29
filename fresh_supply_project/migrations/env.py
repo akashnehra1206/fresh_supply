@@ -6,24 +6,23 @@ import os
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
-from src.persistence import Base
-from src.persistence import get_database_url
+from src.persistence import ControlPlaneBase, get_control_database_url
 
 config = context.config
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-target_metadata = Base.metadata
+target_metadata = ControlPlaneBase.metadata
 
-database_url = get_database_url()
+database_url = get_control_database_url()
 if database_url:
     # Alembic's ConfigParser treats percent signs as interpolation markers.
     config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 
 
 def run_migrations_offline() -> None:
-    url = get_database_url() or config.get_main_option("sqlalchemy.url")
+    url = get_control_database_url() or config.get_main_option("sqlalchemy.url")
     context.configure(
         url=url,
         target_metadata=target_metadata,
