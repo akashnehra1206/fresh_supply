@@ -1582,6 +1582,28 @@ elif page == "Document intelligence":
     else:
         st.caption("Supported formats: searchable PDF, DOCX, TXT, Markdown and CSV. Scanned image-only PDFs require OCR and are not processed by this prototype.")
 
+elif page == "Supplier 360°" and workspace_mode:
+    hero(
+        "Supplier intelligence",
+        "Review supplier performance backed by transactions.",
+        "This profile shows actual PO, receipt and inspection evidence. Missing dimensions are deliberately left unassessed.",
+    )
+    options = scored["supplier_product_key"].tolist()
+    selected_key = st.selectbox(
+        "Select supplier and product",
+        options,
+        format_func=lambda key: (
+            f"{scored.loc[scored['supplier_product_key'].eq(key), 'supplier_name'].iloc[0]} · "
+            f"{scored.loc[scored['supplier_product_key'].eq(key), 'product'].iloc[0]} · "
+            f"{scored.loc[scored['supplier_product_key'].eq(key), 'category'].iloc[0]}"
+        ),
+        key="real_supplier_360_key",
+    )
+    row = scored.loc[scored["supplier_product_key"].eq(selected_key)].iloc[0]
+    render_real_supplier_profile(row)
+    with st.expander("Full supplier/product evidence record"):
+        st.json(row.to_dict())
+
 elif page == "Supplier 360°":
     hero("Supplier intelligence", "Understand the supplier behind the score.", "Explore performance, operational indicators and modelled risk in one structured profile.")
     names = scored.sort_values("supplier_name")["supplier_name"].tolist()
@@ -1591,6 +1613,46 @@ elif page == "Supplier 360°":
         render_supplier_profile(row, weights)
         with st.expander("Full supplier record"):
             st.json(row.to_dict())
+
+elif page == "Supplier directory" and workspace_mode:
+    hero(
+        "Supplier directory",
+        "Find suppliers using actual procurement history.",
+        "Search customer supplier/product records and filter by product category, recorded location and evidence coverage.",
+    )
+    data = filtered_real_suppliers(scored, "directory")
+    c1, c2 = st.columns([2, 1])
+    query = c1.text_input(
+        "Search suppliers",
+        placeholder="Supplier, product, country, district or supplier ID",
+        key="real_supplier_directory_search",
+    )
+    min_score = c2.slider(
+        "Minimum evidence-aware score", 0, 100, 0,
+        key="real_supplier_directory_min_score",
+    )
+    include_unranked = st.checkbox(
+        "Include records with insufficient evidence",
+        value=True,
+        key="real_supplier_directory_unranked",
+    )
+    if query:
+        mask = data.astype(str).apply(
+            lambda column: column.str.contains(query, case=False, na=False)
+        ).any(axis=1)
+        data = data[mask]
+    if include_unranked:
+        data = data[data["composite_score"].isna() | data["composite_score"].ge(min_score)]
+    else:
+        data = data[data["composite_score"].notna() & data["composite_score"].ge(min_score)]
+    st.markdown(f"**{len(data):,} supplier/product records found**")
+    st.dataframe(real_supplier_view(data.sort_values(["rank", "supplier_name"], na_position="last")), use_container_width=True, height=520, hide_index=True)
+    st.download_button(
+        "Download real supplier directory",
+        data=data.to_csv(index=False).encode("utf-8"),
+        file_name="fresh_supply_real_supplier_directory.csv",
+        mime="text/csv",
+    )
 
 elif page == "Supplier directory":
     hero("Supplier directory", "Find and filter suppliers.", "Search the demonstration supplier list, narrow it by category and region, and open a supplier profile to understand its strengths and potential concerns.")
@@ -1605,6 +1667,89 @@ elif page == "Supplier directory":
     st.markdown(f"**{len(data):,} suppliers found**")
     display_table(supplier_view(data.sort_values("rank")), 520)
     export_controls(data, "fresh_supply_supplier_directory.xlsx")
+
+elif page == "Smart scorecard" and workspace_mode:
+    hero(
+        "Evidence-aware supplier scorecard",
+        "Set priorities without inventing missing supplier information.",
+        "The six configured dimensions are retained. Only observed dimensions contribute to each supplier's score, and every score shows its evidence coverage.",
+    )
+    presets: dict[str, dict[str, int]] = {
+        "Balanced": DEFAULT_WEIGHTS,
+        "Quality first": {"quality_score": 35, "delivery_score": 25, "financial_stability": 10, "price_competitiveness": 5, "sustainability_score": 10, "certification_score": 15},
+        "Cost optimised": {"quality_score": 15, "delivery_score": 20, "financial_stability": 10, "price_competitiveness": 35, "sustainability_score": 10, "certification_score": 10},
+        "Sustainability first": {"quality_score": 20, "delivery_score": 15, "financial_stability": 10, "price_competitiveness": 5, "sustainability_score": 35, "certification_score": 15},
+    }
+    with st.expander("How evidence-aware scoring works"):
+        st.write("A dimension contributes only when the tenant has a validated value for that supplier/product. Missing data is excluded from the denominator, not treated as zero.")
+        st.write("A record is ranked only when at least 50% of the configured scorecard weight is supported by evidence. Lower-coverage records remain visible but unranked.")
+        st.write("Relative price competitiveness is computed only against suppliers with the same product, currency and unit. It is based on historical weighted PO price, not a live quote.")
+    preset_cols = st.columns(4)
+    for col, name in zip(preset_cols, presets):
+        if col.button(name, use_container_width=True, type="primary" if st.session_state.scenario == name else "secondary", key=f"real_preset_{name}"):
+            st.session_state.weights = presets[name].copy()
+            for key, value in presets[name].items():
+                st.session_state[f"weight_{key}"] = value
+            st.session_state.scenario = name
+            st.rerun()
+    st.caption(f"Active profile: **{st.session_state.scenario}** · 50% minimum evidence coverage.")
+    left, right = st.columns(2)
+    edited: dict[str, int] = {}
+    for i, (key, label) in enumerate(DIMENSION_LABELS.items()):
+        target = left if i < 3 else right
+        with target:
+            edited[key] = st.slider(label, 0, 60, int(st.session_state.weights[key]), 1, key=f"real_weight_{key}")
+    total = sum(edited.values())
+    a, b = st.columns([1, 3])
+    a.metric("Weight total", f"{total}%")
+    b.progress(min(total / 100, 1.0))
+    if total == 100:
+        st.session_state.weights = edited
+        if st.session_state.scenario != "Custom" and edited != presets.get(st.session_state.scenario):
+            st.session_state.scenario = "Custom"
+        ranked = calculate_evidence_aware_scores(raw, edited, minimum_evidence_weight=50)
+        baseline = calculate_evidence_aware_scores(raw, DEFAULT_WEIGHTS, minimum_evidence_weight=50)
+        rankable = ranked[ranked["rank"].notna()].copy()
+        a, b, c = st.columns(3)
+        a.metric("Supplier/product records", len(ranked))
+        b.metric("Rankable records", len(rankable))
+        c.metric("Insufficient evidence", int(ranked["rank"].isna().sum()))
+        section_header("Ranking under current priorities")
+        if rankable.empty:
+            st.info("No supplier/product record meets the 50% evidence coverage threshold under the current data.")
+        else:
+            st.dataframe(real_supplier_view(rankable.sort_values("rank").head(50)), use_container_width=True, height=500, hide_index=True)
+        section_header("Score coverage and missing evidence")
+        coverage_view = ranked[[
+            "supplier_name", "product", "score_coverage_pct", "score_dimension_count",
+            "score_status", "quality_score", "delivery_score", "financial_stability",
+            "price_competitiveness", "sustainability_score", "certification_score",
+        ]].copy()
+        st.dataframe(coverage_view, use_container_width=True, hide_index=True)
+        moved = ranked[["supplier_product_key", "supplier_name", "rank"]].merge(
+            baseline[["supplier_product_key", "rank"]],
+            on="supplier_product_key", suffixes=("_new", "_baseline"), validate="one_to_one",
+        )
+        comparable = moved.dropna(subset=["rank_new", "rank_baseline"]).copy()
+        if not comparable.empty:
+            comparable["rank_change"] = comparable["rank_baseline"] - comparable["rank_new"]
+            section_header("Largest ranking movements", "Only supplier/product records rankable under both weighting profiles are compared.")
+            movers = comparable.reindex(comparable["rank_change"].abs().sort_values(ascending=False).index).head(12).sort_values("rank_change")
+            fig = px.bar(
+                movers, x="rank_change", y="supplier_name", orientation="h", color="rank_change",
+                color_continuous_scale=["#c96f60", "#e5e8e5", "#3d9467"],
+                labels={"rank_change": "Places improved (+) / declined (-)", "supplier_name": "Supplier"},
+            )
+            fig.update_layout(**PLOT_LAYOUT, height=390, coloraxis_showscale=False, yaxis_title=None)
+            st.plotly_chart(fig, use_container_width=True)
+        st.download_button(
+            "Download evidence-aware scorecard",
+            data=ranked.to_csv(index=False).encode("utf-8"),
+            file_name="fresh_supply_evidence_aware_scorecard.csv",
+            mime="text/csv",
+        )
+    else:
+        st.warning(f"Adjust the weights by {100 - total:+d} percentage points to apply the model." if total < 100 else f"Reduce the weights by {total - 100} percentage points to apply the model.")
 
 elif page == "Smart scorecard":
     hero("Supplier scorecard", "Choose what matters most.", "Set the importance of quality, delivery, financial strength, price, sustainability and certifications. See how your priorities change supplier rankings.")
@@ -1663,6 +1808,57 @@ elif page == "Smart scorecard":
         export_controls(ranked, "fresh_supply_dynamic_scorecard.xlsx")
     else:
         st.warning(f"Adjust the weights by {100 - total:+d} percentage points to apply the model." if total < 100 else f"Reduce the weights by {total - 100} percentage points to apply the model.")
+
+elif page == "Supplier comparison" and workspace_mode:
+    hero(
+        "Supplier comparison",
+        "Compare observed supplier performance.",
+        "Compare two to four supplier/product records. Blank dimensions mean the underlying evidence has not been supplied.",
+    )
+    options = scored["supplier_product_key"].tolist()
+    selected = st.multiselect(
+        "Choose supplier/product records",
+        options,
+        default=options[:min(3, len(options))],
+        max_selections=4,
+        format_func=lambda key: (
+            f"{scored.loc[scored['supplier_product_key'].eq(key), 'supplier_name'].iloc[0]} · "
+            f"{scored.loc[scored['supplier_product_key'].eq(key), 'product'].iloc[0]}"
+        ),
+        key="real_supplier_comparison",
+    )
+    if len(selected) >= 2:
+        comp = scored[scored["supplier_product_key"].isin(selected)].copy()
+        dimensions = [
+            key for key in DIMENSION_LABELS
+            if key in comp.columns and comp[key].notna().any()
+        ]
+        if dimensions:
+            labels = [DIMENSION_LABELS[key] for key in dimensions]
+            fig = go.Figure()
+            for _, row in comp.iterrows():
+                fig.add_trace(go.Scatterpolar(
+                    r=[float(row[key]) if pd.notna(row[key]) else None for key in dimensions],
+                    theta=labels, fill="toself", name=f"{row['supplier_name']} · {row['product']}", opacity=.72,
+                ))
+            fig.update_layout(
+                **PLOT_LAYOUT, height=480,
+                polar=dict(bgcolor="rgba(232,242,235,.35)", radialaxis=dict(visible=True, range=[0,100], gridcolor="#dce5de")),
+                legend=dict(orientation="h", y=-.14),
+            )
+            st.plotly_chart(fig, use_container_width=True)
+        st.dataframe(real_supplier_view(comp), use_container_width=True, hide_index=True)
+        rankable = comp.dropna(subset=["composite_score"])
+        if not rankable.empty:
+            best = rankable.loc[rankable["composite_score"].idxmax()]
+            card_note(
+                "Highest evidence-aware score",
+                f"{best['supplier_name']} · {best['product']} leads at {best['composite_score']:.1f}/100 with {best['score_coverage_pct']:.0f}% score coverage. Review the underlying evidence before selecting a supplier.",
+            )
+        else:
+            st.info("The selected records do not currently meet the minimum evidence coverage threshold.")
+    else:
+        render_empty("Select at least two supplier/product records to compare.")
 
 elif page == "Supplier comparison":
     hero("Supplier comparison", "See the strengths behind each score.", "Choose two to four suppliers to compare their six performance dimensions side by side. Use the chart to spot trade-offs, not just the highest overall score.")
