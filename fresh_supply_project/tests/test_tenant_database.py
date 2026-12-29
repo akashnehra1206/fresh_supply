@@ -19,7 +19,6 @@ from src.identity import provision_tenant
 from src.persistence import (
     ControlPlaneBase,
     Tenant,
-    Tenant,
     TenantDatabaseRegistry,
     TenantMembership,
     UserIdentity,
@@ -30,7 +29,6 @@ from src.persistence import (
 from src.tenant_database import (
     TenantDatabaseAccessError,
     drop_tenant_database_for_test,
-    provision_tenant_database,
     provision_tenant_database,
     resolve_tenant_database_route,
     resolve_tenant_database_url,
