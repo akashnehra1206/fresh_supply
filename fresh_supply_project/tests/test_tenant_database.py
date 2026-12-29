@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, delete, select
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
@@ -297,20 +297,16 @@ def test_operator_provisioned_database_supports_runtime_dml_but_not_ddl():
         )
         with Session(control_engine) as session, session.begin():
             session.execute(
-                __import__("sqlalchemy").delete(TenantDatabaseRegistry)
-                .where(TenantDatabaseRegistry.tenant_id == tenant_id)
+                delete(TenantDatabaseRegistry).where(TenantDatabaseRegistry.tenant_id == tenant_id)
             )
             session.execute(
-                __import__("sqlalchemy").delete(TenantMembership)
-                .where(TenantMembership.tenant_id == tenant_id)
+                delete(TenantMembership).where(TenantMembership.tenant_id == tenant_id)
             )
             session.execute(
-                __import__("sqlalchemy").delete(UserIdentity)
-                .where(UserIdentity.identity_id == identity_id)
+                delete(UserIdentity).where(UserIdentity.identity_id == identity_id)
             )
             session.execute(
-                __import__("sqlalchemy").delete(Tenant)
-                .where(Tenant.tenant_id == tenant_id)
+                delete(Tenant).where(Tenant.tenant_id == tenant_id)
             )
         control_engine.dispose()
         admin_engine.dispose()
