@@ -225,7 +225,7 @@ def provision_tenant_database(
 
         with admin_engine.begin() as connection:
             connection.exec_driver_sql(
-                f"CREATE USER '{database_username}'@'%' IDENTIFIED BY %s",
+                f"CREATE USER '{database_username}'@'%%' IDENTIFIED BY %s",
                 (database_password,),
             )
             connection.exec_driver_sql(
