@@ -41,6 +41,10 @@ jobs:
       - name: Compile application
         working-directory: fresh_supply_project
         run: python -m compileall -q app.py src tests
+      - name: Validate Codespaces configuration
+        run: |
+          python -m json.tool .devcontainer/devcontainer.json > /dev/null
+          docker compose -f .devcontainer/docker-compose.yml config --quiet
       - name: Run tests
         working-directory: fresh_supply_project
         run: pytest -q
