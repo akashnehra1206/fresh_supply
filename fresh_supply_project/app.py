@@ -41,7 +41,6 @@ from src.live_intelligence import (
     match_disruptions_to_suppliers,
 )
 from src.persistence import (
-    PersistenceError,
     check_database_connection,
     create_database_engine,
     get_database_url,
