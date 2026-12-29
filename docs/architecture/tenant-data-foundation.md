@@ -20,10 +20,10 @@ Proposed architecture for the next product-development phase. This document does
 | Source control and CI | GitHub | Branches, PRs, reviews, Actions, issue tracking |
 | Cloud development workstation | GitHub Codespaces | Browser-based VS Code, terminal, Python and tests |
 | Application runtime | Streamlit | Keep the existing Streamlit application as the primary UI and application entry point |
-| Production and staging database | Google Managed MySQL (provider to be selected later) for MySQL | Managed MySQL databases |
+| Development database | MySQL 8.4 Docker service in Codespaces | Disposable development database with a persistent Codespaces volume |
 | Database administration | MySQL client / SQLTools | Develop and inspect the disposable MySQL database from Codespaces; use a managed browser console if a hosted database is selected later |
-| Secrets | Google Secret Manager | Runtime credentials and API keys |
-| Logs and operations | Cloud Logging and Monitoring | Application logs, metrics and alerts |
+| Development secrets | Codespaces environment variables | Non-production MySQL credentials only; hosted secrets manager is a later decision |
+| Development operations | GitHub Actions and Streamlit logs | CI results and application diagnostics |
 | API contract | Deferred | Introduce FastAPI and OpenAPI only when external clients or integrations require a separate API |
 | API testing | Postman web (when API exists) | Maintain API collections once a separate API is justified |
 
@@ -46,7 +46,21 @@ For the initial commercial design, use:
 
 This is database-level logical isolation on a shared MySQL instance, not physical instance isolation. Customers who later require stronger separation can be moved to dedicated MySQL instances.
 
-Credential values must live in Secret Manager, not in Git, source files, Streamlit session state, or Postman shared examples. The application should use a least-privilege Cloud Run service identity.
+## Current development implementation
+
+The current feature branch implements the persistence foundation, not the complete commercial tenant-security model:
+
+- A single disposable MySQL 8.4 database is started by the Codespaces Docker Compose configuration.
+- The app's persistence is enabled only when `FRESH_SUPPLY_ENABLE_PERSISTENCE=true`, a database URL is configured, and a server-side `FRESH_SUPPLY_TENANT_ID` is present.
+- The Codespaces tenant key is fixed to `codespaces-development`; there is no tenant picker in the UI.
+- Procurement tables use tenant-scoped composite primary and foreign keys. The repository functions include the tenant key in every query.
+- Imports run in one transaction, are idempotent for the same data fingerprint, and create an import-batch and audit event.
+- Alembic applies schema migrations when the Codespace starts. GitHub Actions separately creates a MySQL 8.4 service, applies the migration and runs integration tests.
+- The UI can save and reload supplier, PO, receipt and inspection records, plus append-only market-price observations. The derived real supplier performance is still shown in the Data & Reports workspace only; it has not replaced the synthetic model in other workspaces.
+
+**Security boundary:** the current shared development database and fixed tenant key are for synthetic or anonymised test data only. Tenant ID filtering in application code is not sufficient to isolate commercial customers. Before customer data is used, implement authentication, a control-plane tenant registry, separate tenant databases and restricted database users, tenant provisioning, and negative cross-tenant access tests. None of those production controls is claimed to be complete here.
+
+Real credentials must never live in Git, source files, Streamlit session state, or Postman shared examples. The Codespaces database password is a disposable development-only value. A hosted secrets manager and runtime service identity will be selected only if a hosted database is introduced.
 
 ## Application architecture
 
@@ -54,7 +68,7 @@ Credential values must live in Secret Manager, not in Git, source files, Streaml
 - Keep the existing Streamlit Community Cloud production deployment on `main` unchanged.
 - Develop new functionality in Codespaces and validate it through GitHub Actions. Do not create a second cloud-hosted app unless a concrete testing need justifies it.
 - Business logic and database access live in reusable service/repository modules, not directly in Streamlit page rendering code.
-- Streamlit accesses the data layer through tenant-aware service functions. All authenticated user and tenant checks must happen before a database connection is selected.
+- Streamlit accesses the data layer through reusable persistence functions. In the current development slice, a fixed tenant key comes only from the server-side environment. This is not user authentication or production tenant isolation.
 - A separate FastAPI service, OpenAPI contract and Postman collection are deferred until external API consumers or integrations make them necessary.
 - Import operations run transactionally, carry an import-batch identifier, validate linked records, and record who imported the data and when.
 
@@ -102,16 +116,18 @@ Do not copy production customer data into Codespaces, tests, Postman examples, o
 
 ### Phase 1: cloud development environment
 
-- Configure Codespaces with Python, MySQL client, SQLTools and a disposable MySQL development service.
-- Document how to run Streamlit, the API and tests in Codespaces.
-- Keep all development secrets out of the repository.
+- [x] Configure Codespaces with Python, MySQL client, SQLTools and a disposable MySQL 8.4 development service.
+- [x] Keep Streamlit as the application entry point and automatically apply local Alembic migrations when Codespaces starts.
+- [x] Keep development-only credentials in Codespaces environment configuration, not application source.
+- [ ] Add a browser SQL client connection guide and end-to-end operator runbook.
 
 ### Phase 2: persistence model and migrations
 
-- Add SQLAlchemy models and Alembic migrations.
-- Implement control-plane and per-tenant database schemas.
-- Add database constraints, indexes, transactional imports and migration tests against MySQL 8.4.
-- Test tenant database credentials cannot access another tenant's database.
+- [x] Add SQLAlchemy models and the initial Alembic migration for suppliers, purchase orders, receipts, inspections, market-price observations, import batches and import audit events.
+- [x] Add tenant-scoped composite keys, foreign keys, transactional imports and duplicate-import detection.
+- [x] Add MySQL 8.4 CI integration tests for persistence, partial deliveries, idempotency and tenant-key scoping.
+- [ ] Implement the control-plane tenant registry, separate per-tenant databases and restricted database users.
+- [ ] Test that one tenant's database credentials cannot access another tenant's database.
 
 ### Phase 3: identity and tenant access
 
@@ -151,7 +167,7 @@ Do not copy production customer data into Codespaces, tests, Postman examples, o
 ## Decision gates and non-goals
 
 - No paid Google Cloud resources are created as part of this feature branch.
-- No production data is used in Codespaces or tests.
+- No production data is used in Codespaces or tests. The current persistence UI is explicitly a development workspace, not a customer-isolated service.
 - No production deployment or merge to `main` is authorised by this plan.
 - The identity provider and budget must be agreed before live cloud provisioning.
 - This architecture is a proposed implementation plan, not evidence that authentication, tenant isolation, or cloud infrastructure already exists.
