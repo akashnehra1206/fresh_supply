@@ -353,6 +353,19 @@ REQUIRED_PROCUREMENT_FIELDS = {
 }
 
 
+@st.cache_data(ttl=30, show_spinner=False)
+def cached_workspace_supplier_data(database_url: str, tenant_id: str) -> pd.DataFrame:
+    """Load the current tenant's saved procurement history for workspace analysis."""
+    engine = create_database_engine(database_url)
+    try:
+        tables = load_procurement_tables(engine, tenant_id=tenant_id)
+    finally:
+        engine.dispose()
+    if tables["suppliers"].empty or tables["purchase_orders"].empty:
+        return pd.DataFrame()
+    return build_real_supplier_scorecard(tables)
+
+
 @st.cache_data(show_spinner=False)
 def load_data() -> pd.DataFrame:
     """Load the current dataset or regenerate a reproducible expanded demo universe."""
@@ -744,19 +757,53 @@ def render_supplier_profile(row: pd.Series, weights: dict[str, int]) -> None:
 # ---------------------------------------------------------------------------
 # Application state and navigation
 # ---------------------------------------------------------------------------
-raw = load_data()
+demo_raw = load_data()
 if "weights" not in st.session_state:
     st.session_state.weights = DEFAULT_WEIGHTS.copy()
 if "scenario" not in st.session_state:
     st.session_state.scenario = "Balanced"
 
 weights = st.session_state.weights.copy()
-scored = score_data(raw, weights)
 
 st.sidebar.markdown(
     '<div style="padding:8px 4px 14px"><div style="font-size:1.35rem;font-weight:800;font-family:Manrope,sans-serif;letter-spacing:-.04em">🌿 FRESH SUPPLY</div><div style="font-size:.68rem;letter-spacing:.15em;color:#b6d0c0">PROCUREMENT INTELLIGENCE</div></div>',
     unsafe_allow_html=True,
 )
+
+workspace_raw = pd.DataFrame()
+workspace_data_error: str | None = None
+if PERSISTENCE_ENABLED and CURRENT_TENANT_DATABASE_URL and CURRENT_TENANT_ID:
+    try:
+        workspace_raw = cached_workspace_supplier_data(
+            CURRENT_TENANT_DATABASE_URL,
+            CURRENT_TENANT_ID,
+        )
+    except Exception as exc:
+        workspace_data_error = str(exc)
+
+workspace_data_available = not workspace_raw.empty
+if workspace_data_available:
+    data_mode = st.sidebar.radio(
+        "Supplier data source",
+        ["Demo dataset", "Workspace data"],
+        index=0,
+        key="supplier_data_mode",
+        help="Workspace data uses saved procurement records from the authenticated tenant's MySQL database.",
+    )
+else:
+    data_mode = "Demo dataset"
+    if PERSISTENCE_ENABLED:
+        st.sidebar.caption("Workspace data becomes available after supplier, PO, receipt and inspection records are saved in Data & Reports.")
+    if workspace_data_error:
+        st.sidebar.warning("Saved workspace data could not be loaded. Check the tenant database connection.")
+
+workspace_mode = data_mode == "Workspace data"
+raw = workspace_raw.copy() if workspace_mode else demo_raw.copy()
+if workspace_mode:
+    scored = calculate_evidence_aware_scores(raw, weights, minimum_evidence_weight=50)
+else:
+    scored = score_data(raw, weights)
+
 st.sidebar.markdown("**WORKSPACES**")
 workspace_routes = {
     "01  Executive Dashboard": ["Executive cockpit"],
@@ -778,20 +825,33 @@ if len(views) == 1:
 else:
     page = st.sidebar.selectbox("Choose a view", views, label_visibility="visible")
 st.sidebar.divider()
-st.sidebar.markdown("**CURRENT MODEL**")
-st.sidebar.metric("Suppliers in demo", f"{len(raw):,}")
-st.sidebar.caption(f"{raw['region'].nunique()} regions · {raw['category'].nunique()} categories")
+st.sidebar.markdown("**CURRENT DATA**")
+if workspace_mode:
+    st.sidebar.metric("Supplier/product records", f"{len(raw):,}")
+    st.sidebar.caption(f"{raw['category'].nunique()} categories · {raw['supplier_id'].nunique()} suppliers")
+    st.sidebar.caption("Source: saved tenant procurement records")
+else:
+    st.sidebar.metric("Suppliers in demo", f"{len(raw):,}")
+    st.sidebar.caption(f"{raw['region'].nunique()} regions · {raw['category'].nunique()} categories")
+    st.sidebar.caption("Source: synthetic demonstration data")
 st.sidebar.caption(f"Scoring profile: {st.session_state.scenario}")
 st.sidebar.divider()
-st.sidebar.caption("Academic prototype · Synthetic data")
-st.sidebar.caption("Synthetic supplier master data · Live external news and weather signals")
+st.sidebar.caption("Workspace data is tenant-specific" if workspace_mode else "Demo data · synthetic supplier master")
+st.sidebar.caption("External news and weather remain separate contextual signals")
 
 # Global header and persistent filter context
 st.markdown('<div class="eyebrow">PROCUREMENT DECISION SUPPORT / FRESH PRODUCE</div>', unsafe_allow_html=True)
-st.markdown(
-    '<div class="prototype-note"><strong>DEMO ENVIRONMENT</strong> &nbsp; This prototype uses fictional supplier records and illustrative indicators. Scores help explain the model; they are not verified supplier facts or purchasing approval.</div>',
-    unsafe_allow_html=True,
-)
+if workspace_mode:
+    st.markdown(
+        '<div class="prototype-note"><strong>WORKSPACE DATA</strong> &nbsp; Supplier metrics are derived from this customer\'s saved procurement records. Missing financial, ESG, certification and risk evidence remains unassessed.</div>',
+        unsafe_allow_html=True,
+    )
+else:
+    st.markdown(
+        '<div class="prototype-note"><strong>DEMO ENVIRONMENT</strong> &nbsp; This view uses fictional supplier records and illustrative indicators. Scores are not verified supplier facts or purchasing approval.</div>',
+        unsafe_allow_html=True,
+    )
+
 with st.expander("Quick guide: how to use Fresh Supply", expanded=page == "Executive cockpit"):
     guide1, guide2, guide3, guide4 = st.columns(4)
     with guide1:
