@@ -1616,6 +1616,10 @@ elif page == "Data quality & imports":
                 )
             validated_tables = validate_procurement_tables(**uploaded_tables)
             derived = derive_supplier_performance_from_tables(validated_tables)
+            st.session_state["validated_real_procurement_tables"] = validated_tables
+            st.session_state["real_procurement_source_filename"] = ", ".join(
+                upload.name for upload in real_uploads.values() if upload is not None
+            )
             st.session_state["real_supplier_performance_preview"] = derived
             st.session_state["real_supplier_table_counts"] = {
                 "suppliers": len(validated_tables["suppliers"]),
@@ -1628,7 +1632,72 @@ elif page == "Data quality & imports":
                 f"Calculated {len(derived):,} supplier/product performance records."
             )
         except Exception as exc:
+            st.session_state.pop("validated_real_procurement_tables", None)
             st.error(f"Could not validate the linked procurement files: {exc}")
+
+    real_database_url = get_database_url()
+    real_tenant_id = os.getenv("FRESH_SUPPLY_TENANT_ID", "").strip()
+    real_persistence_enabled = os.getenv("FRESH_SUPPLY_ENABLE_PERSISTENCE", "").strip().lower() in {"1", "true", "yes"}
+    if real_persistence_enabled and real_database_url and real_tenant_id:
+        with st.container(border=True):
+            section_header("Development MySQL storage", "Save validated imports so they remain available after the Streamlit session ends. This development workspace is not customer-isolated and must only contain synthetic or anonymised test data.")
+            st.caption(f"Database configured · Development tenant: {real_tenant_id}")
+            try:
+                real_db_engine = cached_database_engine(real_database_url)
+                check_database_connection(real_db_engine)
+                save_tables = st.session_state.get("validated_real_procurement_tables")
+                save_col, load_col = st.columns(2)
+                with save_col:
+                    save_clicked = st.button(
+                        "Save validated procurement data",
+                        key="save_real_procurement_to_mysql",
+                        type="primary",
+                        disabled=not isinstance(save_tables, dict),
+                        use_container_width=True,
+                    )
+                with load_col:
+                    load_clicked = st.button(
+                        "Load saved development data",
+                        key="load_real_procurement_from_mysql",
+                        use_container_width=True,
+                    )
+
+                if save_clicked and isinstance(save_tables, dict):
+                    saved = save_procurement_import(
+                        real_db_engine,
+                        tenant_id=real_tenant_id,
+                        tables=save_tables,
+                        source_filename=st.session_state.get("real_procurement_source_filename", "procurement-upload"),
+                        created_by=os.getenv("FRESH_SUPPLY_ACTOR_ID", "codespaces-user"),
+                    )
+                    if saved["created"]:
+                        st.success(f"Saved {sum(saved['row_counts'].values()):,} procurement records. Import batch: {saved['batch_id']}")
+                    else:
+                        st.info(f"This exact dataset was already saved. Existing import batch: {saved['batch_id']}")
+
+                if load_clicked:
+                    saved_tables = load_procurement_tables(real_db_engine, tenant_id=real_tenant_id)
+                    if saved_tables["suppliers"].empty:
+                        st.info("No saved procurement records were found for this development tenant.")
+                    else:
+                        validated_saved = validate_procurement_tables(**saved_tables)
+                        saved_metrics = derive_supplier_performance_from_tables(validated_saved)
+                        st.session_state["validated_real_procurement_tables"] = validated_saved
+                        st.session_state["real_supplier_performance_preview"] = saved_metrics
+                        st.session_state["real_supplier_table_counts"] = {
+                            name: len(frame) for name, frame in validated_saved.items()
+                        }
+                        st.success(f"Loaded {len(saved_metrics):,} supplier/product performance records from MySQL.")
+                        st.rerun()
+
+                import_history = list_import_batches(real_db_engine, tenant_id=real_tenant_id)
+                if not import_history.empty:
+                    st.caption("Recent import history")
+                    st.dataframe(import_history, use_container_width=True, hide_index=True)
+            except Exception as exc:
+                st.error(f"MySQL is configured but unavailable. Check the Codespaces database service and run Alembic migrations: {exc}")
+    else:
+        st.info("Persistent MySQL storage is disabled in this environment. Validated files remain a session-only preview.")
 
     real_supplier_metrics = st.session_state.get("real_supplier_performance_preview")
     table_counts = st.session_state.get("real_supplier_table_counts", {})
