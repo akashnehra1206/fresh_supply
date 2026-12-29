@@ -88,7 +88,7 @@ def resolve_tenant_database_route(
 
     if row is None:
         raise TenantDatabaseAccessError(
-            "No active user membership and ready database are registered for this workspace."
+            "No active membership and ready database are registered for this user and workspace."
         )
     if row.role not in {"owner", "admin", "procurement_manager", "analyst", "viewer"}:
         raise TenantDatabaseAccessError("The user has an unsupported workspace role.")
