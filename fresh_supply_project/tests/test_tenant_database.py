@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, select
-from sqlalchemy.engine import URL
+from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -227,13 +227,14 @@ def test_mysql_tenant_user_cannot_access_another_database_or_control_database():
                 connection.exec_driver_sql("SELECT 1")
 
         # A tenant user must not see the control-plane database either.
+        control_base = make_url(control_url)
         control_database = URL.create(
             "mysql+pymysql",
             username=user_a,
             password=password_a,
             host=admin.host,
             port=admin.port or 3306,
-            database=URL.create(control_url).database,
+            database=control_base.database,
         )
         control_engine = create_database_engine(
             control_database.render_as_string(hide_password=False)
