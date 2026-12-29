@@ -40,6 +40,16 @@ from src.live_intelligence import (
     fetch_weather_signals,
     match_disruptions_to_suppliers,
 )
+from src.persistence import (
+    check_database_connection,
+    create_database_engine,
+    get_database_url,
+    list_import_batches,
+    load_market_price_observations,
+    load_procurement_tables,
+    save_market_price_import,
+    save_procurement_import,
+)
 
 
 @st.cache_data(ttl=900, show_spinner=False)
@@ -51,6 +61,10 @@ def cached_disruption_articles(topic: str, time_window: str) -> pd.DataFrame:
 def cached_weather_signals(countries: tuple[str, ...]) -> pd.DataFrame:
     forecast = fetch_weather_signals(list(countries))
     return enrich_weather_with_suppliers(forecast, load_data())
+
+@st.cache_resource(show_spinner=False)
+def cached_database_engine(database_url: str):
+    return create_database_engine(database_url)
 
 
 @st.cache_data(show_spinner=False)
@@ -1601,6 +1615,10 @@ elif page == "Data quality & imports":
                 )
             validated_tables = validate_procurement_tables(**uploaded_tables)
             derived = derive_supplier_performance_from_tables(validated_tables)
+            st.session_state["validated_real_procurement_tables"] = validated_tables
+            st.session_state["real_procurement_source_filename"] = ", ".join(
+                upload.name for upload in real_uploads.values() if upload is not None
+            )
             st.session_state["real_supplier_performance_preview"] = derived
             st.session_state["real_supplier_table_counts"] = {
                 "suppliers": len(validated_tables["suppliers"]),
@@ -1613,7 +1631,72 @@ elif page == "Data quality & imports":
                 f"Calculated {len(derived):,} supplier/product performance records."
             )
         except Exception as exc:
+            st.session_state.pop("validated_real_procurement_tables", None)
             st.error(f"Could not validate the linked procurement files: {exc}")
+
+    real_database_url = get_database_url()
+    real_tenant_id = os.getenv("FRESH_SUPPLY_TENANT_ID", "").strip()
+    real_persistence_enabled = os.getenv("FRESH_SUPPLY_ENABLE_PERSISTENCE", "").strip().lower() in {"1", "true", "yes"}
+    if real_persistence_enabled and real_database_url and real_tenant_id:
+        with st.container(border=True):
+            section_header("Development MySQL storage", "Save validated imports so they remain available after the Streamlit session ends. This development workspace is not customer-isolated and must only contain synthetic or anonymised test data.")
+            st.caption(f"Database configured · Development tenant: {real_tenant_id}")
+            try:
+                real_db_engine = cached_database_engine(real_database_url)
+                check_database_connection(real_db_engine)
+                save_tables = st.session_state.get("validated_real_procurement_tables")
+                save_col, load_col = st.columns(2)
+                with save_col:
+                    save_clicked = st.button(
+                        "Save validated procurement data",
+                        key="save_real_procurement_to_mysql",
+                        type="primary",
+                        disabled=not isinstance(save_tables, dict),
+                        use_container_width=True,
+                    )
+                with load_col:
+                    load_clicked = st.button(
+                        "Load saved development data",
+                        key="load_real_procurement_from_mysql",
+                        use_container_width=True,
+                    )
+
+                if save_clicked and isinstance(save_tables, dict):
+                    saved = save_procurement_import(
+                        real_db_engine,
+                        tenant_id=real_tenant_id,
+                        tables=save_tables,
+                        source_filename=st.session_state.get("real_procurement_source_filename", "procurement-upload"),
+                        created_by=os.getenv("FRESH_SUPPLY_ACTOR_ID", "codespaces-user"),
+                    )
+                    if saved["created"]:
+                        st.success(f"Saved {sum(saved['row_counts'].values()):,} procurement records. Import batch: {saved['batch_id']}")
+                    else:
+                        st.info(f"This exact dataset was already saved. Existing import batch: {saved['batch_id']}")
+
+                if load_clicked:
+                    saved_tables = load_procurement_tables(real_db_engine, tenant_id=real_tenant_id)
+                    if saved_tables["suppliers"].empty:
+                        st.info("No saved procurement records were found for this development tenant.")
+                    else:
+                        validated_saved = validate_procurement_tables(**saved_tables)
+                        saved_metrics = derive_supplier_performance_from_tables(validated_saved)
+                        st.session_state["validated_real_procurement_tables"] = validated_saved
+                        st.session_state["real_supplier_performance_preview"] = saved_metrics
+                        st.session_state["real_supplier_table_counts"] = {
+                            name: len(frame) for name, frame in validated_saved.items()
+                        }
+                        st.success(f"Loaded {len(saved_metrics):,} supplier/product performance records from MySQL.")
+                        st.rerun()
+
+                import_history = list_import_batches(real_db_engine, tenant_id=real_tenant_id)
+                if not import_history.empty:
+                    st.caption("Recent import history")
+                    st.dataframe(import_history, use_container_width=True, hide_index=True)
+            except Exception as exc:
+                st.error(f"MySQL is configured but unavailable. Check the Codespaces database service and run Alembic migrations: {exc}")
+    else:
+        st.info("Persistent MySQL storage is disabled in this environment. Validated files remain a session-only preview.")
 
     real_supplier_metrics = st.session_state.get("real_supplier_performance_preview")
     table_counts = st.session_state.get("real_supplier_table_counts", {})
@@ -1679,6 +1762,48 @@ elif page == "Data quality & imports":
             st.error(f"Could not process market-price data: {exc}")
 
     real_market_data = st.session_state.get("real_market_price_preview")
+    if real_persistence_enabled and real_database_url and real_tenant_id:
+        with st.container(border=True):
+            section_header("Save market-price benchmarks to MySQL")
+            market_save_col, market_load_col = st.columns(2)
+            with market_save_col:
+                save_market_clicked = st.button(
+                    "Save validated market prices",
+                    key="save_market_prices_to_mysql",
+                    disabled=not isinstance(real_market_data, pd.DataFrame) or real_market_data.empty,
+                    use_container_width=True,
+                )
+            with market_load_col:
+                load_market_clicked = st.button(
+                    "Load saved market prices",
+                    key="load_market_prices_from_mysql",
+                    use_container_width=True,
+                )
+            try:
+                real_db_engine = cached_database_engine(real_database_url)
+                if save_market_clicked and isinstance(real_market_data, pd.DataFrame) and not real_market_data.empty:
+                    saved_market = save_market_price_import(
+                        real_db_engine,
+                        tenant_id=real_tenant_id,
+                        frame=real_market_data,
+                        source_filename=st.session_state.get("real_market_price_filename", "market-price-upload"),
+                        created_by=os.getenv("FRESH_SUPPLY_ACTOR_ID", "codespaces-user"),
+                    )
+                    if saved_market["created"]:
+                        st.success(f"Saved {saved_market['row_counts']['market_price_observations']:,} market-price observations. Batch: {saved_market['batch_id']}")
+                    else:
+                        st.info(f"This exact market-price dataset was already saved. Batch: {saved_market['batch_id']}")
+                if load_market_clicked:
+                    saved_market_data = load_market_price_observations(real_db_engine, tenant_id=real_tenant_id)
+                    if saved_market_data.empty:
+                        st.info("No saved market-price observations were found.")
+                    else:
+                        st.session_state["real_market_price_preview"] = saved_market_data
+                        st.success(f"Loaded {len(saved_market_data):,} market-price observations from MySQL.")
+                        st.rerun()
+            except Exception as exc:
+                st.error(f"Could not save or load market-price data from MySQL: {exc}")
+
     if isinstance(real_market_data, pd.DataFrame) and not real_market_data.empty:
         latest_market_date = real_market_data["arrival_date"].max()
         m1, m2, m3 = st.columns(3)

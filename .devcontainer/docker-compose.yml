@@ -1,0 +1,39 @@
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: .devcontainer/Dockerfile
+    volumes:
+      - ..:/workspaces/fresh_supply:cached
+    command: sleep infinity
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: fresh_supply_dev
+      DB_USER: fresh_supply_app
+      DB_PASSWORD: dev_only_password
+      FRESH_SUPPLY_DATABASE_URL: mysql+pymysql://fresh_supply_app:dev_only_password@mysql:3306/fresh_supply_dev
+      FRESH_SUPPLY_ENABLE_PERSISTENCE: "true"
+      FRESH_SUPPLY_TENANT_ID: codespaces-development
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: dev_only_root_password
+      MYSQL_DATABASE: fresh_supply_dev
+      MYSQL_USER: fresh_supply_app
+      MYSQL_PASSWORD: dev_only_password
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-pdev_only_root_password"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  mysql-data:

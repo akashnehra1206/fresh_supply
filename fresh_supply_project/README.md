@@ -74,7 +74,7 @@ The separate ESG ranking blends an environmental score (70% synthetic sustainabi
 
 Scenario simulations use explicit illustrative assumptions. They are not forecasts, price elasticity estimates or statements about actual supplier capacity.
 
-Uploaded files are validated and previewed only. They do not replace the bundled dataset or persist across sessions.
+The general supplier-universe upload remains validation-preview-only and does not replace the bundled synthetic dataset. The linked procurement import has a separate development-only MySQL persistence path described below.
 
 ## Real-data onboarding (pilot)
 
@@ -99,7 +99,9 @@ Templates are available in **Data & Reports → Data quality & imports**:
 - `fresh_supply_goods_receipts_template.csv`
 - `fresh_supply_quality_inspections_template.csv`
 
-The first version is a session-scoped import and analysis preview. It does not yet persist data between sessions or replace the synthetic supplier model across all workspaces. Do not upload confidential customer data to the public demo without authorisation and an agreed secure storage arrangement.
+In the current development branch, the four linked procurement tables can be saved to and loaded from a disposable MySQL 8.4 database in GitHub Codespaces. Imports are transactional, duplicate file payloads are detected by a content fingerprint, and each import creates a batch-history and audit record. The derived real supplier performance remains in Data & Reports; it does not yet replace the synthetic supplier model in the other workspaces.
+
+This persistence path is enabled only when the server environment sets `FRESH_SUPPLY_ENABLE_PERSISTENCE=true`, `FRESH_SUPPLY_TENANT_ID`, and a MySQL database URL. The Codespaces configuration supplies these values for the fixed `codespaces-development` workspace. The UI has no tenant selector. This is development-only storage with application-level tenant scoping, not commercial multi-tenant security. Use synthetic or anonymised test data only. Do not upload confidential customer records to the public demo. Authentication, the tenant registry, separate per-tenant databases and restricted database users are still required before customer data can be accepted.
 
 ### Daily mandi-price benchmarks
 
@@ -141,6 +143,40 @@ For local Windows use:
 ```powershell
 streamlit run app.py
 ```
+
+## MySQL persistence in GitHub Codespaces
+
+The feature branch `feature/tenant-data-foundation` contains a preconfigured Codespaces workspace. It keeps Streamlit as the application framework and starts a disposable MySQL 8.4 service alongside the development container.
+
+1. Open the repository on GitHub and switch to `feature/tenant-data-foundation`.
+2. Select **Code → Codespaces → Create codespace on feature/tenant-data-foundation**.
+3. Wait for the dev container to finish building. It installs the Python dependencies and applies the Alembic database migration on startup.
+4. Start Streamlit from the Codespaces terminal:
+
+```bash
+cd fresh_supply_project
+streamlit run app.py --server.address 0.0.0.0 --server.port 8501
+```
+
+5. Open the forwarded port 8501. In **Data & Reports → Data quality & imports**, upload all four linked templates and validate them.
+6. Use **Save validated procurement data** to persist the records in the Codespaces MySQL database. Use **Load saved development data** after a restart to retrieve them. Market-price observations have their own save/load controls.
+
+Database migrations can be checked manually from the project directory:
+
+```bash
+alembic current
+alembic upgrade head
+```
+
+The development container installs SQLTools and its MySQL driver. Connect with host `mysql`, port `3306`, database `fresh_supply_dev`, user `fresh_supply_app`, and password `dev_only_password`. These are disposable development credentials for this container only.
+
+Run the tests from the same terminal:
+
+```bash
+pytest -q
+```
+
+The GitHub Actions workflow starts MySQL 8.4, applies Alembic migrations and runs the persistence integration tests on every feature-branch push and PR. Tests use synthetic records and clean up their tenant-scoped fixtures.
 
 ## Regenerate project deliverables
 
