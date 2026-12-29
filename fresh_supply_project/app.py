@@ -17,7 +17,7 @@ ROOT = Path(__file__).parent
 sys.path.insert(0, str(ROOT))
 
 from src.data_generator import CATEGORIES, REGIONS, generate_suppliers
-from src.scoring import DEFAULT_WEIGHTS, DIMENSION_LABELS, calculate_scores
+from src.scoring import DEFAULT_WEIGHTS, DIMENSION_LABELS, calculate_scores, calculate_evidence_aware_scores
 from src.ai_advisor import ask_procurement_advisor, build_supplier_context
 from src.decision_engine import assess_perishability, build_award_pack, build_risk_watchlist, recommend_suppliers
 from src.document_intelligence import build_document_context, extract_document_text
@@ -25,6 +25,7 @@ from src.esg_engine import rank_sustainable_suppliers
 from src.disruption_monitor import fetch_disruption_articles
 from src.predictive_risk import build_predictive_risk_demo, load_phase3_validation_history
 from src.real_data import (
+    build_real_supplier_scorecard,
     derive_supplier_performance_from_tables,
     goods_receipt_template,
     market_price_template,
@@ -367,6 +368,209 @@ def load_data() -> pd.DataFrame:
 def score_data(frame: pd.DataFrame, weights: dict[str, int] | None = None) -> pd.DataFrame:
     return calculate_scores(frame, weights or DEFAULT_WEIGHTS)
 
+
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def cached_workspace_supplier_data(database_url: str, tenant_id: str) -> pd.DataFrame:
+    """Load only the current tenant's persisted procurement records."""
+    engine = create_database_engine(database_url)
+    try:
+        tables = load_procurement_tables(engine, tenant_id=tenant_id)
+    finally:
+        engine.dispose()
+    if tables["suppliers"].empty or tables["purchase_orders"].empty:
+        return pd.DataFrame()
+    return build_real_supplier_scorecard(tables)
+
+
+def real_supplier_view(frame: pd.DataFrame) -> pd.DataFrame:
+    columns = [
+        "rank", "supplier_id", "supplier_name", "category", "product",
+        "country", "state", "currency", "unit", "composite_score",
+        "score_coverage_pct", "score_status", "purchase_order_count",
+        "receipt_count", "on_time_delivery_pct", "quality_score",
+        "rejection_rate_pct", "price_competitiveness",
+        "historical_weighted_po_unit_price", "evidence_level",
+    ]
+    labels = {
+        "rank": "Rank", "supplier_id": "Supplier ID",
+        "supplier_name": "Supplier", "category": "Category",
+        "product": "Product", "country": "Country", "state": "State",
+        "currency": "Currency", "unit": "Unit",
+        "composite_score": "Evidence-aware score",
+        "score_coverage_pct": "Score coverage (%)",
+        "score_status": "Evidence status",
+        "purchase_order_count": "Purchase orders",
+        "receipt_count": "Receipts",
+        "on_time_delivery_pct": "On-time delivery (%)",
+        "quality_score": "Quality acceptance (%)",
+        "rejection_rate_pct": "Rejection (%)",
+        "price_competitiveness": "Relative price score",
+        "historical_weighted_po_unit_price": "Historical PO price",
+        "evidence_level": "Evidence volume",
+    }
+    available = [column for column in columns if column in frame.columns]
+    return frame[available].rename(columns=labels)
+
+
+def filtered_real_suppliers(frame: pd.DataFrame, key: str) -> pd.DataFrame:
+    categories = sorted(frame["category"].dropna().astype(str).unique().tolist())
+    locations = sorted(frame["region"].dropna().astype(str).unique().tolist())
+    c1, c2, c3 = st.columns([1, 1, 1])
+    selected_categories = c1.multiselect(
+        "Product category", categories, default=categories, key=f"{key}_real_category"
+    )
+    selected_locations = c2.multiselect(
+        "Supplier location", locations, default=locations, key=f"{key}_real_location",
+        help="Country is preferred; state is used where country was not supplied."
+    )
+    evidence_options = ["All", "Rankable", "Insufficient evidence"]
+    evidence_filter = c3.selectbox(
+        "Evidence coverage", evidence_options, key=f"{key}_real_evidence"
+    )
+    result = frame[
+        frame["category"].astype(str).isin(selected_categories)
+        & frame["region"].astype("string").isin(selected_locations)
+    ].copy()
+    if evidence_filter == "Rankable":
+        result = result[result["rank"].notna()]
+    elif evidence_filter == "Insufficient evidence":
+        result = result[result["rank"].isna()]
+    return result
+
+
+def render_real_supplier_profile(row: pd.Series) -> None:
+    st.markdown(f"### {row['supplier_name']}")
+    st.caption(
+        f"{row['supplier_id']} · {row['product']} · {row['category']} · "
+        f"{row.get('country', '')} · {row.get('state', '')}"
+    )
+    rankable = pd.notna(row.get("composite_score"))
+    a, b, c, d = st.columns(4)
+    a.metric("Evidence-aware score", f"{float(row['composite_score']):.1f}/100" if rankable else "Unranked")
+    b.metric("Score coverage", f"{float(row['score_coverage_pct']):.0f}%")
+    c.metric("Purchase orders", int(row["purchase_order_count"]))
+    d.metric("Receipts", int(row["receipt_count"]))
+
+    st.caption(f"Status: **{row['score_status']}** · Evidence volume: **{row['evidence_level']}**")
+    actual_metrics = [
+        ("Quality acceptance", "quality_score", "%"),
+        ("On-time delivery", "delivery_score", "%"),
+        ("Relative price score", "price_competitiveness", "/100"),
+    ]
+    dimension_data = []
+    for label, column, suffix in actual_metrics:
+        value = row.get(column, pd.NA)
+        if pd.notna(value):
+            dimension_data.append({"Observed measure": label, "Score": float(value)})
+    left, right = st.columns([1.2, 1])
+    with left:
+        section_header("Observed supplier performance")
+        if dimension_data:
+            chart = pd.DataFrame(dimension_data)
+            fig = px.bar(
+                chart, x="Score", y="Observed measure", orientation="h",
+                color="Score", color_continuous_scale=["#dceee2", "#176b4b"],
+                range_color=(0, 100), labels={"Score": "Observed score / 100"},
+            )
+            fig.update_layout(**PLOT_LAYOUT, height=280, coloraxis_showscale=False, xaxis=dict(range=[0,100]))
+            st.plotly_chart(fig, use_container_width=True)
+        else:
+            st.info("No completed delivery or quality evidence is available yet.")
+    with right:
+        section_header("Evidence behind the metrics")
+        st.write(f"- Delivered receipt events: **{int(row['receipt_count'])}**")
+        st.write(f"- Inspections: **{int(row['quality_inspection_count'])}**")
+        st.write(f"- Inspection coverage: **{float(row['inspection_coverage_pct']):.1f}%**" if pd.notna(row.get("inspection_coverage_pct")) else "- Inspection coverage: **Not available**")
+        st.write(f"- Average delay: **{float(row['average_delay_days']):.2f} days**" if pd.notna(row.get("average_delay_days")) else "- Average delay: **Not available**")
+        price = row.get("historical_weighted_po_unit_price", pd.NA)
+        st.write(
+            f"- Historical weighted PO price: **{float(price):,.2f} {row['currency']}/{row['unit']}**"
+            if pd.notna(price) else "- Historical weighted PO price: **Not available**"
+        )
+    missing = [
+        DIMENSION_LABELS[key] for key in DIMENSION_LABELS
+        if pd.isna(row.get(key, pd.NA))
+    ]
+    if missing:
+        card_note(
+            "Evidence still needed",
+            "No verified record is currently available for: " + ", ".join(missing) +
+            ". These dimensions are excluded from the current score rather than treated as zero.",
+            "amber",
+        )
+    st.caption(
+        f"Source: {row['data_source']}. Price comparison: {row['price_comparison_status']}. "
+        "Historical PO price is not an invoice-verified landed cost or a live supplier quotation."
+    )
+
+
+def render_real_executive_cockpit(scored_frame: pd.DataFrame) -> None:
+    hero(
+        "Customer procurement data",
+        "Understand actual supplier performance.",
+        "This workspace is powered by the active customer's saved purchase orders, goods receipts and quality inspections. Missing measures remain unassessed.",
+    )
+    data = filtered_real_suppliers(scored_frame, "real_exec")
+    rankable = data[data["rank"].notna()]
+    total_receipts = int(data["receipt_count"].sum()) if len(data) else 0
+    total_pos = int(data["purchase_order_count"].sum()) if len(data) else 0
+    suppliers = int(data["supplier_id"].nunique()) if len(data) else 0
+    k1, k2, k3, k4, k5 = st.columns(5)
+    k1.metric("Suppliers", suppliers)
+    k2.metric("Supplier/product records", len(data))
+    k3.metric("Purchase orders", total_pos)
+    k4.metric("Receipts", total_receipts)
+    k5.metric("Rankable records", len(rankable))
+    if data.empty:
+        st.info("No supplier records match the current filters.")
+        return
+
+    left, right = st.columns(2)
+    with left:
+        section_header("Observed delivery performance")
+        delivery = data.dropna(subset=["on_time_delivery_pct"])
+        if not delivery.empty:
+            chart_data = delivery.groupby("category", as_index=False)["on_time_delivery_pct"].mean()
+            fig = px.bar(
+                chart_data, x="category", y="on_time_delivery_pct",
+                labels={"category": "Category", "on_time_delivery_pct": "On-time received quantity (%)"},
+                color="on_time_delivery_pct", color_continuous_scale=["#dceee2", "#176b4b"],
+            )
+            fig.update_layout(**PLOT_LAYOUT, height=330, coloraxis_showscale=False, yaxis=dict(range=[0,100]))
+            st.plotly_chart(fig, use_container_width=True)
+        else:
+            st.info("No completed deliveries with actual dates have been imported.")
+    with right:
+        section_header("Observed quality acceptance")
+        quality = data.dropna(subset=["quality_score"])
+        if not quality.empty:
+            chart_data = quality.groupby("category", as_index=False)["quality_score"].mean()
+            fig = px.bar(
+                chart_data, x="category", y="quality_score",
+                labels={"category": "Category", "quality_score": "Accepted quantity / inspected quantity (%)"},
+                color="quality_score", color_continuous_scale=["#f1e5c9", "#176b4b"],
+            )
+            fig.update_layout(**PLOT_LAYOUT, height=330, coloraxis_showscale=False, yaxis=dict(range=[0,100]))
+            st.plotly_chart(fig, use_container_width=True)
+        else:
+            st.info("No quality inspections have been imported.")
+    coverage = data["score_coverage_pct"].value_counts().sort_index().rename_axis("Evidence weight available (%)").reset_index(name="Supplier/product records")
+    section_header("Evidence coverage", "Shows how much of the configured six-dimension scorecard is supported by actual records.")
+    st.dataframe(coverage, use_container_width=True, hide_index=True)
+    low_evidence = data[data["rank"].isna()]
+    if not low_evidence.empty:
+        card_note(
+            "Some supplier records are not yet rankable",
+            f"{len(low_evidence)} supplier/product records have less than 50% of configured scorecard weight supported by evidence. Collect the missing financial, price, ESG or certification records before relying on a ranking.",
+            "amber",
+        )
+    section_header("Supplier leaders", "Ranked only where the minimum evidence threshold is met.")
+    if not rankable.empty:
+        display_table(real_supplier_view(rankable.sort_values("rank").head(20)), 430)
+    else:
+        st.info("No supplier/product record currently meets the 50% score-coverage threshold.")
 
 def money_index(value: float) -> str:
     return f"{value:,.1f}"
