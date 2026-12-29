@@ -37,6 +37,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("tenant_id"),
         sa.UniqueConstraint("database_name", name="uq_tenant_database_name"),
         sa.UniqueConstraint("database_username", name="uq_tenant_database_username"),
+        sa.UniqueConstraint("connection_secret_ref", name="uq_tenant_database_secret_ref"),
     )
 
     connection = op.get_bind()
