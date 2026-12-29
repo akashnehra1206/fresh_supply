@@ -47,8 +47,13 @@ def _clean_text(series: pd.Series) -> pd.Series:
     return series.astype("string").str.strip().replace({"": pd.NA, "nan": pd.NA, "None": pd.NA})
 
 
-def _require_columns(frame: pd.DataFrame, required: list[str], label: str) -> pd.DataFrame:
-    if frame is None or frame.empty:
+def _require_columns(
+    frame: pd.DataFrame,
+    required: list[str],
+    label: str,
+    allow_empty: bool = False,
+) -> pd.DataFrame:
+    if frame is None or (frame.empty and not allow_empty):
         raise ValueError(f"{label} file is empty.")
     result = frame.copy()
     result.columns = [str(column).strip().lower() for column in result.columns]
@@ -127,7 +132,7 @@ def prepare_purchase_orders(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def prepare_goods_receipts(frame: pd.DataFrame, purchase_orders: pd.DataFrame | None = None) -> pd.DataFrame:
-    result = _require_columns(frame, GOODS_RECEIPT_COLUMNS, "Goods receipts")
+    result = _require_columns(frame, GOODS_RECEIPT_COLUMNS, "Goods receipts", allow_empty=True)
     _require_unique(result, ["receipt_id"], "Goods receipts")
     for column in ["receipt_id", "purchase_order_id", "po_line_id"]:
         result[column] = _clean_text(result[column])
@@ -154,7 +159,7 @@ def prepare_quality_inspections(
     frame: pd.DataFrame,
     goods_receipts: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    result = _require_columns(frame, QUALITY_INSPECTION_COLUMNS, "Quality inspections")
+    result = _require_columns(frame, QUALITY_INSPECTION_COLUMNS, "Quality inspections", allow_empty=True)
     _require_unique(result, ["inspection_id"], "Quality inspections")
     for column in ["inspection_id", "receipt_id"]:
         result[column] = _clean_text(result[column])
@@ -253,7 +258,7 @@ def derive_supplier_performance_from_tables(tables: dict[str, pd.DataFrame]) -> 
         on="receipt_id", how="left", validate="many_to_one",
     )
     inspection_detail = inspection_detail.merge(
-        po[["purchase_order_id", "po_line_id", "supplier_id", "category", "product"]],
+        po[["purchase_order_id", "po_line_id", "supplier_id", "category", "product", "currency", "unit"]],
         on=["purchase_order_id", "po_line_id"], how="left", validate="many_to_one",
     )
 
@@ -274,6 +279,8 @@ def derive_supplier_performance_from_tables(tables: dict[str, pd.DataFrame]) -> 
             (inspection_detail["supplier_id"] == supplier_id)
             & (inspection_detail["category"] == category)
             & (inspection_detail["product"] == product)
+            & (inspection_detail["currency"] == currency)
+            & (inspection_detail["unit"] == unit)
         ]
 
         ordered = float(po_group["quantity_ordered"].sum())
