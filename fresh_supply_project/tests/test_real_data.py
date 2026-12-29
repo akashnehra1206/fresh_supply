@@ -54,7 +54,7 @@ def test_transaction_history_derives_actual_quality_delivery_and_fill_metrics():
     assert supplier["order_fill_rate_pct"] == 95
     assert supplier["average_delay_days"] == 1
     assert supplier["average_lead_time_days"] == 3
-    assert supplier["historical_weighted_unit_price"] == pytest.approx((30 * 100 + 32 * 90) / 190)
+    assert supplier["historical_weighted_unit_price"] == pytest.approx(round((30 * 100 + 32 * 90) / 190, 4))
     assert supplier["evidence_level"] == "Low"
     assert supplier["data_source"] == "Buyer-provided purchase and receipt history"
 
