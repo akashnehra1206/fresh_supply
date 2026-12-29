@@ -111,6 +111,9 @@ class TenantInvitation(ControlPlaneBase):
 
 class TenantDatabaseRegistry(ControlPlaneBase):
     __tablename__ = "tenant_database_registry"
+    __table_args__ = (
+        UniqueConstraint("connection_secret_ref", name="uq_tenant_database_secret_ref"),
+    )
 
     tenant_id: Mapped[str] = mapped_column(
         String(64), ForeignKey("tenants.tenant_id", ondelete="RESTRICT"), primary_key=True
