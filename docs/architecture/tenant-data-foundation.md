@@ -186,3 +186,35 @@ Do not copy production customer data into Codespaces, tests, Postman examples, o
 - No production deployment or merge to `main` is authorised by this plan.
 - The identity provider and budget must be agreed before live cloud provisioning.
 - This architecture is a proposed implementation plan, not evidence that authentication, tenant isolation, or cloud infrastructure already exists.
+
+
+## Real procurement workspace integration
+
+The Streamlit UI now offers a data-source selector for an authenticated tenant when saved procurement records exist:
+
+- **Demo dataset** continues to use the original synthetic 120-supplier universe and illustrative modules.
+- **Workspace data** loads the active tenant's saved suppliers, purchase orders, goods receipts and quality inspections from its tenant-specific MySQL database.
+
+Workspace data currently drives the Executive Dashboard and Supplier Evaluation workspaces (Supplier Directory, Supplier 360°, Smart Scorecard and Supplier Comparison). Data & Reports remains the import and audit-history entry point.
+
+### Evidence-aware six-dimension scoring
+
+The existing six configurable dimensions and weights are retained. Actual supplier/product records populate only:
+- Quality: accepted quantity divided by inspected quantity.
+- Delivery: on-time received quantity divided by total received quantity.
+- Price competitiveness: a relative historical PO price indicator within a like-for-like category/product/currency/unit peer group.
+
+Financial stability, sustainability and certifications remain null until a verified input source is connected. Risk remains unassessed and is not derived from the transaction scorecard.
+
+The score denominator is renormalised over dimensions for which evidence exists. Each row includes:
+- `score_coverage_pct`: share of configured scorecard weight backed by observed values.
+- `score_dimension_count`: number of supported dimensions.
+- `score_status`: full coverage, provisional partial evidence, or insufficient evidence.
+
+Only rows with at least 50% score coverage are ranked. Below-threshold rows remain visible and unranked. The initial threshold is a product policy to be validated during a buyer pilot.
+
+### Module gating
+
+In Workspace data mode, AI Procurement Advisor, Smart Sourcing, Risk Intelligence, Predictive Risk Lab, Sustainable Sourcing and Reports Centre are gated with an explanation of the missing data requirements. They remain available with labelled synthetic data in Demo dataset mode. This prevents a real customer record from being combined with invented ESG, capacity, financial, certificate, cold-chain or risk values.
+
+The real-data loader is tenant-scoped and cached for 30 seconds. Successful procurement imports invalidate that cache so the dashboard refreshes immediately after saving. No data is copied between tenants or into the shared demo supplier CSV.
