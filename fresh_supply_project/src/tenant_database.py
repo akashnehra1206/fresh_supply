@@ -209,9 +209,12 @@ def provision_tenant_database(
                 f"CREATE DATABASE `{database_name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
             )
             created_database = True
+            # database_password is validated above to contain only URL-safe
+            # characters, so it can be safely quoted as a MySQL string literal.
+            # Avoid DB-API percent placeholders in a statement containing the
+            # literal MySQL host wildcard '@%'.
             connection.exec_driver_sql(
-                f"CREATE USER '{database_username}'@'%' IDENTIFIED BY %s",
-                (database_password,),
+                f"CREATE USER '{database_username}'@'%' IDENTIFIED BY '{database_password}'"
             )
             created_user = True
             connection.exec_driver_sql(
