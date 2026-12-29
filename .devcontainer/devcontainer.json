@@ -1,20 +1,17 @@
 {
-  "name": "Fresh Supply Cloud Development",
+  "name": "Fresh Supply Streamlit + MySQL Development",
   "dockerComposeFile": "docker-compose.yml",
   "service": "app",
   "workspaceFolder": "/workspaces/fresh_supply",
-  "forwardPorts": [8000, 8501],
+  "forwardPorts": [8501],
   "portsAttributes": {
-    "8000": {
-      "label": "Fresh Supply API",
-      "onAutoForward": "notify"
-    },
     "8501": {
       "label": "Fresh Supply Streamlit",
       "onAutoForward": "openBrowser"
     }
   },
   "postCreateCommand": "python -m pip install --upgrade pip && python -m pip install -r fresh_supply_project/requirements.txt",
+  "postStartCommand": "cd fresh_supply_project && alembic upgrade head",
   "customizations": {
     "vscode": {
       "extensions": [
