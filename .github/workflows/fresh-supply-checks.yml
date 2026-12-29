@@ -63,6 +63,7 @@ jobs:
       - name: Validate Codespaces configuration
         run: |
           python -m json.tool .devcontainer/devcontainer.json > /dev/null
+          bash -n .devcontainer/bootstrap-tenant-db.sh
           docker compose -f .devcontainer/docker-compose.yml config --quiet
       - name: Create isolated tenant test database
         working-directory: fresh_supply_project
