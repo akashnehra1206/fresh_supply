@@ -2,7 +2,7 @@
   "name": "Fresh Supply Cloud Development",
   "dockerComposeFile": "docker-compose.yml",
   "service": "app",
-  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+  "workspaceFolder": "/workspaces/fresh_supply",
   "forwardPorts": [8000, 8501],
   "portsAttributes": {
     "8000": {
