@@ -12,8 +12,10 @@ from sqlalchemy.orm import Session
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from src.identity import provision_tenant
 from src.persistence import (
     AuditEvent,
+    Tenant,
     GoodsReceipt,
     ImportBatch,
     MarketPriceObservation,
@@ -111,6 +113,7 @@ def mysql_context():
 
     engine = create_database_engine(database_url)
     tenant_id = f"test-{uuid.uuid4().hex}"
+    provision_tenant(engine, tenant_id=tenant_id, tenant_name="Persistence integration test")
     yield engine, tenant_id
 
     with Session(engine) as session:
@@ -122,6 +125,7 @@ def mysql_context():
             session.execute(delete(PurchaseOrderLine).where(PurchaseOrderLine.tenant_id == tenant_id))
             session.execute(delete(SupplierRecord).where(SupplierRecord.tenant_id == tenant_id))
             session.execute(delete(ImportBatch).where(ImportBatch.tenant_id == tenant_id))
+            session.execute(delete(Tenant).where(Tenant.tenant_id == tenant_id))
     engine.dispose()
 
 
@@ -179,6 +183,7 @@ def test_reimporting_identical_procurement_file_is_idempotent(mysql_context):
 def test_same_business_keys_are_isolated_by_tenant(mysql_context):
     engine, tenant_a = mysql_context
     tenant_b = f"{tenant_a}-other"
+    provision_tenant(engine, tenant_id=tenant_b, tenant_name="Second test tenant")
     tables_a = procurement_tables()
     tables_b = procurement_tables()
     tables_b["suppliers"].loc[0, "supplier_name"] = "Different Tenant Farms"

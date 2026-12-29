@@ -14,6 +14,8 @@ services:
       DB_PASSWORD: dev_only_password
       FRESH_SUPPLY_DATABASE_URL: mysql+pymysql://fresh_supply_app:dev_only_password@mysql:3306/fresh_supply_dev
       FRESH_SUPPLY_ENABLE_PERSISTENCE: "true"
+      FRESH_SUPPLY_AUTH_MODE: development
+      FRESH_SUPPLY_ENVIRONMENT: codespaces
       FRESH_SUPPLY_TENANT_ID: codespaces-development
     depends_on:
       mysql:

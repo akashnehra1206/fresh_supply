@@ -50,6 +50,11 @@ from src.persistence import (
     save_market_price_import,
     save_procurement_import,
 )
+from src.identity import (
+    TenantAccessError,
+    resolve_authenticated_access,
+    role_can_write,
+)
 
 
 @st.cache_data(ttl=900, show_spinner=False)
@@ -67,6 +72,23 @@ def cached_database_engine(database_url: str):
     return create_database_engine(database_url)
 
 
+def app_config_value(key: str, default: str | None = None) -> str | None:
+    """Read non-secret app settings from environment first, then Streamlit secrets."""
+    value = os.getenv(key)
+    if value is not None:
+        return value
+    try:
+        secret_value = st.secrets.get(key)
+    except Exception:
+        secret_value = None
+    return str(secret_value) if secret_value is not None else default
+
+
+def configured_database_url() -> str | None:
+    """Support Codespaces environment variables and Streamlit Cloud secrets."""
+    return get_database_url() or app_config_value("FRESH_SUPPLY_DATABASE_URL")
+
+
 @st.cache_data(show_spinner=False)
 def cached_predictive_risk_demo() -> dict[str, Any]:
     return build_predictive_risk_demo(history=load_phase3_validation_history())
@@ -77,6 +99,107 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+
+# ---------------------------------------------------------------------------
+# Authentication and tenant context
+# ---------------------------------------------------------------------------
+AUTH_MODE = str(app_config_value("FRESH_SUPPLY_AUTH_MODE", "disabled")).strip().lower()
+PERSISTENCE_ENABLED = str(app_config_value("FRESH_SUPPLY_ENABLE_PERSISTENCE", "")).strip().lower() in {"1", "true", "yes"}
+APP_DATABASE_URL = configured_database_url()
+CURRENT_TENANT_ID: str | None = None
+CURRENT_ACTOR_ID = "demo-user"
+CURRENT_ROLE = "viewer"
+CURRENT_CAN_WRITE = False
+
+
+def stop_with_auth_message(message: str, *, show_logout: bool = False) -> None:
+    st.error(message)
+    if show_logout and hasattr(st, "logout"):
+        st.button("Sign out", on_click=st.logout)
+    st.stop()
+
+
+if AUTH_MODE == "development":
+    # This bypass is deliberately restricted to the Codespaces devcontainer.
+    # Do not set this mode in Streamlit Community Cloud or a customer environment.
+    if app_config_value("FRESH_SUPPLY_ENVIRONMENT") != "codespaces":
+        stop_with_auth_message("Development authentication is only allowed inside the configured Codespaces environment.")
+    if not PERSISTENCE_ENABLED or not APP_DATABASE_URL:
+        stop_with_auth_message("Codespaces persistence is enabled without a configured MySQL database.")
+    CURRENT_TENANT_ID = str(app_config_value("FRESH_SUPPLY_TENANT_ID", "")).strip()
+    if CURRENT_TENANT_ID != "codespaces-development":
+        stop_with_auth_message("The Codespaces development tenant is missing or invalid.")
+    CURRENT_ACTOR_ID = os.getenv("FRESH_SUPPLY_ACTOR_ID", "codespaces-user").strip() or "codespaces-user"
+    CURRENT_ROLE = "owner"
+    CURRENT_CAN_WRITE = True
+
+elif AUTH_MODE == "oidc":
+    if not PERSISTENCE_ENABLED or not APP_DATABASE_URL:
+        stop_with_auth_message("OIDC access requires a configured database and enabled persistence.")
+    try:
+        auth_configuration = st.secrets.get("auth")
+    except Exception:
+        auth_configuration = None
+    if not auth_configuration:
+        stop_with_auth_message(
+            "Sign-in is not configured. Add the Streamlit [auth] OIDC settings to the app's secret store."
+        )
+
+    try:
+        logged_in = bool(st.user.is_logged_in)
+    except Exception:
+        logged_in = False
+
+    if not logged_in:
+        st.title("Fresh Supply")
+        st.subheader("Sign in to your procurement workspace")
+        st.caption("Access is invitation-only. Your account must be assigned to an active customer workspace.")
+        st.button("Continue with your work account", on_click=st.login, type="primary")
+        st.stop()
+
+    try:
+        identity_claims = st.user.to_dict()
+        database_engine_for_auth = cached_database_engine(APP_DATABASE_URL)
+        access = resolve_authenticated_access(database_engine_for_auth, identity_claims)
+    except TenantAccessError as exc:
+        stop_with_auth_message(str(exc), show_logout=True)
+    except Exception:
+        stop_with_auth_message(
+            "We could not verify your workspace access. Please sign out and try again, or contact your workspace administrator.",
+            show_logout=True,
+        )
+
+    if not access.memberships:
+        stop_with_auth_message(
+            f"No active Fresh Supply workspace is assigned to {access.email}. Ask your administrator for an invitation.",
+            show_logout=True,
+        )
+
+    selected_access = access.memberships[0]
+    if len(access.memberships) > 1:
+        labels = {
+            f"{membership.tenant_name} · {membership.role} · {membership.tenant_id}": membership
+            for membership in access.memberships
+        }
+        selected_label = st.sidebar.selectbox("Workspace", list(labels))
+        selected_access = labels[selected_label]
+
+    CURRENT_TENANT_ID = selected_access.tenant_id
+    CURRENT_ACTOR_ID = access.identity_id
+    CURRENT_ROLE = selected_access.role
+    CURRENT_CAN_WRITE = role_can_write(CURRENT_ROLE)
+    st.sidebar.caption(f"Signed in as {access.email}")
+    st.sidebar.caption(f"Access role: {CURRENT_ROLE.replace('_', ' ').title()}")
+    st.sidebar.button("Sign out", on_click=st.logout)
+
+elif AUTH_MODE == "disabled":
+    if PERSISTENCE_ENABLED:
+        stop_with_auth_message(
+            "Persistent storage is enabled without an authentication mode. Use Codespaces development mode or configure OIDC."
+        )
+else:
+    stop_with_auth_message("FRESH_SUPPLY_AUTH_MODE must be 'disabled', 'development' or 'oidc'.")
+
 
 # ---------------------------------------------------------------------------
 # Design system
@@ -1589,11 +1712,11 @@ elif page == "Data quality & imports":
     st.markdown("**Upload the four linked files**")
     upload_cols = st.columns(2)
     with upload_cols[0]:
-        supplier_upload = st.file_uploader("1. Supplier master (CSV or Excel)", type=["csv", "xlsx"], key="real_supplier_master_upload")
-        po_upload = st.file_uploader("2. Purchase orders (CSV or Excel)", type=["csv", "xlsx"], key="real_purchase_orders_upload")
+        supplier_upload = st.file_uploader("1. Supplier master (CSV or Excel)", type=["csv", "xlsx"], key="real_supplier_master_upload", disabled=not CURRENT_CAN_WRITE)
+        po_upload = st.file_uploader("2. Purchase orders (CSV or Excel)", type=["csv", "xlsx"], key="real_purchase_orders_upload", disabled=not CURRENT_CAN_WRITE)
     with upload_cols[1]:
-        receipt_upload = st.file_uploader("3. Goods receipts (CSV or Excel)", type=["csv", "xlsx"], key="real_goods_receipts_upload")
-        inspection_upload = st.file_uploader("4. Quality inspections (CSV or Excel)", type=["csv", "xlsx"], key="real_quality_inspections_upload")
+        receipt_upload = st.file_uploader("3. Goods receipts (CSV or Excel)", type=["csv", "xlsx"], key="real_goods_receipts_upload", disabled=not CURRENT_CAN_WRITE)
+        inspection_upload = st.file_uploader("4. Quality inspections (CSV or Excel)", type=["csv", "xlsx"], key="real_quality_inspections_upload", disabled=not CURRENT_CAN_WRITE)
 
     real_uploads = {
         "suppliers": supplier_upload,
@@ -1634,13 +1757,13 @@ elif page == "Data quality & imports":
             st.session_state.pop("validated_real_procurement_tables", None)
             st.error(f"Could not validate the linked procurement files: {exc}")
 
-    real_database_url = get_database_url()
-    real_tenant_id = os.getenv("FRESH_SUPPLY_TENANT_ID", "").strip()
-    real_persistence_enabled = os.getenv("FRESH_SUPPLY_ENABLE_PERSISTENCE", "").strip().lower() in {"1", "true", "yes"}
+    real_database_url = APP_DATABASE_URL
+    real_tenant_id = CURRENT_TENANT_ID or ""
+    real_persistence_enabled = PERSISTENCE_ENABLED and bool(real_tenant_id) and bool(APP_DATABASE_URL)
     if real_persistence_enabled and real_database_url and real_tenant_id:
         with st.container(border=True):
             section_header("Development MySQL storage", "Save validated imports so they remain available after the Streamlit session ends. This development workspace is not customer-isolated and must only contain synthetic or anonymised test data.")
-            st.caption(f"Database configured · Development tenant: {real_tenant_id}")
+            st.caption(f"Database configured · Active workspace: {real_tenant_id}")
             try:
                 real_db_engine = cached_database_engine(real_database_url)
                 check_database_connection(real_db_engine)
@@ -1651,7 +1774,7 @@ elif page == "Data quality & imports":
                         "Save validated procurement data",
                         key="save_real_procurement_to_mysql",
                         type="primary",
-                        disabled=not isinstance(save_tables, dict),
+                        disabled=not isinstance(save_tables, dict) or not CURRENT_CAN_WRITE,
                         use_container_width=True,
                     )
                 with load_col:
@@ -1667,7 +1790,7 @@ elif page == "Data quality & imports":
                         tenant_id=real_tenant_id,
                         tables=save_tables,
                         source_filename=st.session_state.get("real_procurement_source_filename", "procurement-upload"),
-                        created_by=os.getenv("FRESH_SUPPLY_ACTOR_ID", "codespaces-user"),
+                        created_by=CURRENT_ACTOR_ID,
                     )
                     if saved["created"]:
                         st.success(f"Saved {sum(saved['row_counts'].values()):,} procurement records. Import batch: {saved['batch_id']}")
@@ -1746,6 +1869,7 @@ elif page == "Data quality & imports":
         "Upload AGMARKNET/e-NAM daily market-price export (CSV or Excel)",
         type=["csv", "xlsx"],
         key="real_mandi_price_upload",
+        disabled=not CURRENT_CAN_WRITE,
     )
     if market_upload is not None:
         try:
@@ -1770,7 +1894,7 @@ elif page == "Data quality & imports":
                 save_market_clicked = st.button(
                     "Save validated market prices",
                     key="save_market_prices_to_mysql",
-                    disabled=not isinstance(real_market_data, pd.DataFrame) or real_market_data.empty,
+                    disabled=not isinstance(real_market_data, pd.DataFrame) or real_market_data.empty or not CURRENT_CAN_WRITE,
                     use_container_width=True,
                 )
             with market_load_col:
@@ -1787,7 +1911,7 @@ elif page == "Data quality & imports":
                         tenant_id=real_tenant_id,
                         frame=real_market_data,
                         source_filename=st.session_state.get("real_market_price_filename", "market-price-upload"),
-                        created_by=os.getenv("FRESH_SUPPLY_ACTOR_ID", "codespaces-user"),
+                        created_by=CURRENT_ACTOR_ID,
                     )
                     if saved_market["created"]:
                         st.success(f"Saved {saved_market['row_counts']['market_price_observations']:,} market-price observations. Batch: {saved_market['batch_id']}")
