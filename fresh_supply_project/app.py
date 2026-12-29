@@ -178,7 +178,7 @@ elif AUTH_MODE == "oidc":
     selected_access = access.memberships[0]
     if len(access.memberships) > 1:
         labels = {
-            f"{membership.tenant_name} · {membership.role}": membership
+            f"{membership.tenant_name} · {membership.role} · {membership.tenant_id}": membership
             for membership in access.memberships
         }
         selected_label = st.sidebar.selectbox("Workspace", list(labels))
