@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import re
-from typing import Iterable
 
 import pandas as pd
 
@@ -21,44 +20,30 @@ TRANSACTION_COLUMNS = [
     "unit_price",
     "currency",
     "unit",
+    "country",
+    "state",
+    "district",
+    "city",
+    "latitude",
+    "longitude",
 ]
 
 MARKET_PRICE_COLUMNS = [
-    "arrival_date",
-    "state",
-    "district",
-    "market",
-    "commodity",
-    "variety",
-    "min_price",
-    "modal_price",
-    "max_price",
-    "price_unit",
+    "arrival_date", "state", "district", "market", "commodity", "variety",
+    "min_price", "modal_price", "max_price", "price_unit",
 ]
 
-# Common labels used by AGMARKNET / eNAM downloads and spreadsheet exports.
 _COLUMN_ALIASES = {
-    "arrivaldate": "arrival_date",
-    "date": "arrival_date",
-    "pricedate": "arrival_date",
-    "state": "state",
-    "statename": "state",
-    "district": "district",
-    "districtname": "district",
-    "market": "market",
-    "apmc": "market",
-    "marketname": "market",
-    "commodity": "commodity",
-    "commodityname": "commodity",
-    "variety": "variety",
-    "grade": "grade",
-    "minprice": "min_price",
-    "minimumprice": "min_price",
+    "arrivaldate": "arrival_date", "date": "arrival_date", "pricedate": "arrival_date",
+    "state": "state", "statename": "state",
+    "district": "district", "districtname": "district",
+    "market": "market", "apmc": "market", "marketname": "market",
+    "commodity": "commodity", "commodityname": "commodity",
+    "variety": "variety", "grade": "grade",
+    "minprice": "min_price", "minimumprice": "min_price",
     "modalprice": "modal_price",
-    "maxprice": "max_price",
-    "maximumprice": "max_price",
-    "priceunit": "price_unit",
-    "unit": "price_unit",
+    "maxprice": "max_price", "maximumprice": "max_price",
+    "priceunit": "price_unit", "unit": "price_unit",
 }
 
 
@@ -73,22 +58,37 @@ def _clean_text(series: pd.Series) -> pd.Series:
 def prepare_transaction_history(frame: pd.DataFrame) -> pd.DataFrame:
     """Validate and normalise buyer-provided purchase and receipt history.
 
-    One row represents one supplier/product purchase-order line. Metrics are
-    calculated only from supplied dates and quantities; missing evidence stays
-    missing and is never filled with an assumed supplier score.
+    One row represents one supplier/product purchase-order line. Scores are
+    derived only where the underlying dates or quantities exist. Missing
+    evidence remains missing; it is never filled with an assumed value.
     """
     if frame is None or frame.empty:
         raise ValueError("The transaction file is empty.")
 
     result = frame.copy()
     result.columns = [str(column).strip().lower() for column in result.columns]
-    missing = sorted(set(TRANSACTION_COLUMNS) - set(result.columns))
+    required = [
+        "purchase_order_id", "supplier_id", "supplier_name", "category", "product",
+        "po_date", "promised_delivery_date", "actual_delivery_date",
+        "quantity_ordered", "quantity_received", "quantity_accepted",
+        "unit_price", "currency", "unit",
+    ]
+    missing = sorted(set(required) - set(result.columns))
     if missing:
         raise ValueError("Missing required columns: " + ", ".join(missing))
 
+    optional_location = ["country", "state", "district", "city"]
+    for column in optional_location:
+        if column not in result:
+            result[column] = pd.NA
+    for column in ["latitude", "longitude"]:
+        if column not in result:
+            result[column] = pd.NA
+        result[column] = pd.to_numeric(result[column], errors="coerce")
+
     text_columns = [
-        "purchase_order_id", "supplier_id", "supplier_name", "category",
-        "product", "currency", "unit",
+        "purchase_order_id", "supplier_id", "supplier_name",
+        "category", "product", "currency", "unit", *optional_location,
     ]
     for column in text_columns:
         result[column] = _clean_text(result[column])
@@ -99,8 +99,10 @@ def prepare_transaction_history(frame: pd.DataFrame) -> pd.DataFrame:
     if blank_counts:
         raise ValueError(f"Blank values in required identifiers: {blank_counts}")
 
-    for column in ["po_date", "promised_delivery_date", "actual_delivery_date"]:
-        result[column] = pd.to_datetime(result[column], errors="coerce")
+    actual_raw = result["actual_delivery_date"].copy()
+    result["po_date"] = pd.to_datetime(result["po_date"], errors="coerce")
+    result["promised_delivery_date"] = pd.to_datetime(result["promised_delivery_date"], errors="coerce")
+    result["actual_delivery_date"] = pd.to_datetime(result["actual_delivery_date"], errors="coerce")
     invalid_dates = {
         column: int(result[column].isna().sum())
         for column in ["po_date", "promised_delivery_date"]
@@ -108,6 +110,10 @@ def prepare_transaction_history(frame: pd.DataFrame) -> pd.DataFrame:
     }
     if invalid_dates:
         raise ValueError(f"Invalid or missing required dates: {invalid_dates}")
+    raw_actual_has_value = actual_raw.notna() & actual_raw.astype("string").str.strip().ne("")
+    invalid_actual_count = int((raw_actual_has_value & result["actual_delivery_date"].isna()).sum())
+    if invalid_actual_count:
+        raise ValueError(f"actual_delivery_date contains {invalid_actual_count} invalid date value(s). Leave it blank for orders not yet delivered.")
 
     for column in ["quantity_ordered", "quantity_received", "quantity_accepted", "unit_price"]:
         result[column] = pd.to_numeric(result[column], errors="coerce")
@@ -124,8 +130,6 @@ def prepare_transaction_history(frame: pd.DataFrame) -> pd.DataFrame:
     dated = result["actual_delivery_date"].notna()
     if (result.loc[dated, "actual_delivery_date"] < result.loc[dated, "po_date"]).any():
         raise ValueError("actual_delivery_date cannot be earlier than po_date.")
-    if (result.loc[dated, "actual_delivery_date"] < result.loc[dated, "promised_delivery_date"] - pd.Timedelta(days=3650)).any():
-        raise ValueError("Delivery dates contain an invalid date range.")
 
     result["is_delivered"] = result["actual_delivery_date"].notna() & result["quantity_received"].gt(0)
     result["is_on_time"] = (
@@ -135,32 +139,26 @@ def prepare_transaction_history(frame: pd.DataFrame) -> pd.DataFrame:
     result["delay_days"] = (
         result["actual_delivery_date"] - result["promised_delivery_date"]
     ).dt.total_seconds().div(86400).clip(lower=0)
-
     return result
 
 
 def derive_supplier_performance(frame: pd.DataFrame) -> pd.DataFrame:
     """Build evidence-based supplier/product metrics from validated transactions."""
     transactions = prepare_transaction_history(frame)
-    group_columns = [
-        "supplier_id", "supplier_name", "category", "product", "currency", "unit",
-    ]
+    group_columns = ["supplier_id", "supplier_name", "category", "product", "currency", "unit"]
     rows: list[dict] = []
 
     for keys, group in transactions.groupby(group_columns, dropna=False, sort=True):
         supplier_id, supplier_name, category, product, currency, unit = keys
-        delivered = group[group["is_delivered"]]
-        inspected = group[group["quantity_received"].gt(0)]
+        dated_deliveries = group[group["is_delivered"]]
         total_ordered = float(group["quantity_ordered"].sum())
         total_received = float(group["quantity_received"].sum())
         total_accepted = float(group["quantity_accepted"].sum())
-        dated_deliveries = delivered[delivered["actual_delivery_date"].notna()]
         on_time_count = int(dated_deliveries["is_on_time"].sum())
         received_weight = group["quantity_received"].clip(lower=0)
         weighted_price = (
             float((group["unit_price"] * received_weight).sum() / received_weight.sum())
-            if received_weight.sum() > 0
-            else float("nan")
+            if received_weight.sum() > 0 else float("nan")
         )
 
         quality_score = 100 * total_accepted / total_received if total_received > 0 else float("nan")
@@ -170,11 +168,14 @@ def derive_supplier_performance(frame: pd.DataFrame) -> pd.DataFrame:
         avg_delay = float(dated_deliveries["delay_days"].mean()) if len(dated_deliveries) else float("nan")
         avg_lead = (
             float((dated_deliveries["actual_delivery_date"] - dated_deliveries["po_date"]).dt.total_seconds().mean() / 86400)
-            if len(dated_deliveries)
-            else float("nan")
+            if len(dated_deliveries) else float("nan")
         )
         delivered_count = int(len(dated_deliveries))
         evidence_level = "Low" if delivered_count < 5 else ("Moderate" if delivered_count < 20 else "Higher")
+
+        def first_available(column: str):
+            values = group[column].dropna() if column in group else pd.Series(dtype=object)
+            return values.iloc[0] if len(values) else pd.NA
 
         rows.append({
             "supplier_id": supplier_id,
@@ -183,9 +184,14 @@ def derive_supplier_performance(frame: pd.DataFrame) -> pd.DataFrame:
             "product": product,
             "currency": currency,
             "unit": unit,
+            "country": first_available("country"),
+            "state": first_available("state"),
+            "district": first_available("district"),
+            "city": first_available("city"),
+            "latitude": first_available("latitude"),
+            "longitude": first_available("longitude"),
             "purchase_order_count": int(group["purchase_order_id"].nunique()),
             "delivered_order_count": delivered_count,
-            "inspected_order_count": int(group.loc[group["quantity_received"].gt(0), "purchase_order_id"].nunique()),
             "on_time_delivery_pct": round(on_time_pct, 2) if pd.notna(on_time_pct) else pd.NA,
             "delivery_score": round(on_time_pct, 2) if pd.notna(on_time_pct) else pd.NA,
             "quality_score": round(quality_score, 2) if pd.notna(quality_score) else pd.NA,
@@ -224,8 +230,6 @@ def prepare_market_price_data(frame: pd.DataFrame) -> pd.DataFrame:
             rename[column] = _COLUMN_ALIASES[key]
     result = result.rename(columns=rename)
 
-    # A price-unit label is optional in the downloaded file; retain an explicit
-    # source-unit default rather than silently converting values.
     if "price_unit" not in result.columns:
         result["price_unit"] = "INR/quintal (verify source export)"
 
@@ -259,10 +263,8 @@ def prepare_market_price_data(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def transaction_template() -> pd.DataFrame:
-    """Return an empty import template with the supported transaction schema."""
     return pd.DataFrame(columns=TRANSACTION_COLUMNS)
 
 
 def market_price_template() -> pd.DataFrame:
-    """Return an empty import template for daily mandi market prices."""
     return pd.DataFrame(columns=MARKET_PRICE_COLUMNS)
