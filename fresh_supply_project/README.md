@@ -80,16 +80,26 @@ Uploaded files are validated and previewed only. They do not replace the bundled
 
 The Data & Reports workspace includes a first real-data intake path. It is designed to replace assumed supplier performance with evidence from a buyer's own operating records.
 
-### Supplier transaction history
+### Linked supplier transaction records
 
-Download `fresh_supply_transaction_history_template.csv` from the app and map one row per supplier/product purchase-order line. Required data includes:
-- Purchase order and supplier identifiers
-- Product/category
-- PO date, promised delivery date and actual delivery date
-- Ordered, received and accepted quantities
-- Unit price, currency and unit of measure
+The app downloads four CSV templates that reflect the way real procurement records are stored:
 
-Fresh Supply derives delivery-on-time rate, accepted-quantity rate, rejection rate, order fill rate, average delay, lead time and historical weighted unit price. It also reports the number of delivered orders behind each metric. It does not invent financial stability, ESG, certificates, capacity or cold-chain scores when those records are absent.
+1. **Supplier master:** one row per supplier, including a stable supplier ID and optional location.
+2. **Purchase orders:** one row per PO line, with product, promised date, ordered quantity, PO unit price, currency and unit.
+3. **Goods receipts:** one row per receipt event. Multiple partial deliveries can refer to the same PO line.
+4. **Quality inspections:** one row per inspection event, linked to a receipt. Multiple inspections can refer to one receipt.
+
+The app validates the relationships across supplier ID, purchase-order ID + PO-line ID, and receipt ID before calculating anything. For each supplier/product it derives received-quantity-weighted on-time delivery, order fill rate, accepted-versus-inspected quality, rejection rate, average delay and lead time, and a received-quantity-weighted purchase-order price.
+
+The performance preview reports the number of suppliers, PO lines, receipts and inspections supporting the metrics. Purchase-order price is not invoice-verified final cost. An uninspected delivery remains missing from the quality score rather than being assigned an assumed score. A supplier with no delivery history remains unrated for delivery and quality.
+
+Templates are available in **Data & Reports → Data quality & imports**:
+- `fresh_supply_supplier_master_template.csv`
+- `fresh_supply_purchase_orders_template.csv`
+- `fresh_supply_goods_receipts_template.csv`
+- `fresh_supply_quality_inspections_template.csv`
+
+The first version is a session-scoped import and analysis preview. It does not yet persist data between sessions or replace the synthetic supplier model across all workspaces. Do not upload confidential customer data to the public demo without authorisation and an agreed secure storage arrangement.
 
 ### Daily mandi-price benchmarks
 
