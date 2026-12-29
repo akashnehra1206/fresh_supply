@@ -20,6 +20,8 @@ services:
         condition: service_healthy
       tenant-bootstrap:
         condition: service_completed_successfully
+      tenant-migrate:
+        condition: service_completed_successfully
 
   mysql:
     image: mysql:8.4
@@ -51,6 +53,25 @@ services:
     volumes:
       - ..:/workspaces/fresh_supply:ro
     entrypoint: ["/bin/bash", "/workspaces/fresh_supply/.devcontainer/bootstrap-tenant-db.sh"]
+
+  # A separate one-shot service applies tenant schema DDL. The Streamlit
+  # app container never receives this development administrator credential.
+  tenant-migrate:
+    build:
+      context: ..
+      dockerfile: .devcontainer/Dockerfile
+    restart: "no"
+    depends_on:
+      tenant-bootstrap:
+        condition: service_completed_successfully
+    environment:
+      FRESH_SUPPLY_TENANT_MIGRATION_DATABASE_URL: mysql+pymysql://root:dev_only_root_password@mysql:3306/fresh_supply_tenant_codespaces
+    volumes:
+      - ..:/workspaces/fresh_supply:cached
+    working_dir: /workspaces/fresh_supply/fresh_supply_project
+    command: >
+      bash -lc "python -m pip install --disable-pip-version-check pandas SQLAlchemy PyMySQL alembic
+      && alembic -c alembic_tenant.ini upgrade head"
 
 volumes:
   mysql-data:
