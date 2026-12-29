@@ -392,3 +392,83 @@ def quality_inspection_template() -> pd.DataFrame:
 
 def market_price_template() -> pd.DataFrame:
     return pd.DataFrame(columns=MARKET_PRICE_COLUMNS)
+
+
+
+def build_real_supplier_scorecard(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """Create scorecard-ready supplier/product records from customer transactions.
+
+    Only delivery, observed quality, and relative PO price can be populated from
+    the current four-table procurement model. Financial stability, ESG,
+    certifications, capacity and risk remain missing until supported by their
+    own verified source records.
+    """
+    metrics = derive_supplier_performance_from_tables(tables)
+    if metrics.empty:
+        return metrics
+
+    result = metrics.copy()
+    result["supplier_product_key"] = (
+        result["supplier_id"].astype("string")
+        + "|"
+        + result["category"].astype("string")
+        + "|"
+        + result["product"].astype("string")
+        + "|"
+        + result["currency"].astype("string")
+        + "|"
+        + result["unit"].astype("string")
+    )
+    result["region"] = (
+        result["country"].astype("string").fillna("")
+        .where(result["country"].notna(), result["state"].astype("string").fillna(""))
+    )
+    result["region"] = result["region"].replace("", pd.NA).fillna("Location not supplied")
+    result["price_competitiveness"] = pd.Series(pd.NA, index=result.index, dtype="Float64")
+    result["price_comparison_group_count"] = 0
+    result["price_comparison_status"] = "Not enough comparable suppliers"
+
+    # Compare observed historical PO prices only within the same product,
+    # currency and unit. This is a relative peer indicator, not a live quote.
+    group_columns = ["category", "product", "currency", "unit"]
+    for _, indices in result.groupby(group_columns, dropna=False).groups.items():
+        group = result.loc[list(indices)]
+        prices = pd.to_numeric(group["historical_weighted_po_unit_price"], errors="coerce")
+        valid = prices.dropna()
+        if len(valid) < 2:
+            continue
+        low, high = float(valid.min()), float(valid.max())
+        result.loc[valid.index, "price_comparison_group_count"] = len(valid)
+        if high == low:
+            result.loc[valid.index, "price_comparison_status"] = "Comparable prices · no observed spread"
+            # Equal observed prices are neutral, not a fabricated competitive win.
+            result.loc[valid.index, "price_competitiveness"] = 50.0
+        else:
+            relative = ((high - valid) / (high - low) * 100).clip(0, 100)
+            result.loc[valid.index, "price_competitiveness"] = relative.round(2)
+            result.loc[valid.index, "price_comparison_status"] = "Relative historical PO price"
+
+    # These columns intentionally remain null until a separately validated
+    # source is onboarded. Never fill missing business evidence from demo values.
+    for column in [
+        "financial_stability",
+        "sustainability_score",
+        "certification_score",
+        "risk_score",
+        "geopolitical_risk",
+        "climate_risk",
+        "currency_risk",
+        "regulatory_risk",
+        "logistics_risk",
+    ]:
+        result[column] = pd.Series(pd.NA, index=result.index, dtype="Float64")
+
+    result["risk_level"] = "Not assessed"
+    result["supplier_profile"] = "Customer supplier"
+    result["data_mode"] = "workspace"
+    result["evidence_basis"] = (
+        "Buyer-provided purchase orders, goods receipts and quality inspections"
+    )
+    return result.sort_values(
+        ["supplier_name", "category", "product", "currency", "unit"]
+    ).reset_index(drop=True)

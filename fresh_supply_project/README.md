@@ -99,7 +99,7 @@ Templates are available in **Data & Reports → Data quality & imports**:
 - `fresh_supply_goods_receipts_template.csv`
 - `fresh_supply_quality_inspections_template.csv`
 
-In the current development branch, the four linked procurement tables can be saved to and loaded from a disposable MySQL 8.4 database in GitHub Codespaces. Imports are transactional, duplicate file payloads are detected by a content fingerprint, and each import creates a batch-history and audit record. The derived real supplier performance remains in Data & Reports; it does not yet replace the synthetic supplier model in the other workspaces.
+In the current development branch, the four linked procurement tables can be saved to and loaded from a disposable MySQL 8.4 database in GitHub Codespaces. Imports are transactional, duplicate file payloads are detected by a content fingerprint, and each import creates a batch-history and audit record. The derived real supplier performance now also powers **Workspace data** mode in the Executive Dashboard and Supplier Evaluation workspaces. After saving an import, choose **Workspace data** in the sidebar. The app reloads the active tenant's saved records from its own MySQL database.
 
 In Codespaces, persistence uses two MySQL databases on the disposable MySQL 8.4 service:
 - **Control plane:** `fresh_supply_dev`, accessed by the `fresh_supply_app` user.
@@ -110,6 +110,33 @@ A one-shot Codespaces bootstrap container creates the tenant database and grants
 The optional Streamlit-native OIDC flow resolves issuer + subject to an identity, then checks active tenant membership in the control plane. The app selects the connection secret reference from the tenant registry and validates that the URL database name and username match the registry before creating the tenant engine. The browser cannot choose a database or provide a connection secret. Owners, admins and procurement managers can import and save procurement data; analysts and viewers are read-only.
 
 **Isolation boundary:** each tenant now has a separate logical MySQL database and restricted MySQL user. This is database/user isolation on a shared MySQL server, not a dedicated server per customer. The control-plane administrator credential is used only by the one-shot development bootstrap or operator provisioning command, never by normal Streamlit requests. The current Codespaces setup uses disposable development passwords and synthetic/anonymised data only. A commercial deployment still needs a managed secret store, TLS/network restrictions, backup/restore drills, credential rotation, operational monitoring and a security review. Do not upload confidential customer data to the public demo.
+
+### Workspace data mode and evidence-aware scoring
+
+The application provides a sidebar data-source selector when saved procurement records exist for the authenticated tenant:
+
+- **Demo dataset:** the original 120-supplier synthetic demonstration dataset and its illustrative features.
+- **Workspace data:** the active tenant's persisted supplier, purchase-order, receipt and inspection records.
+
+Workspace data mode currently powers:
+- Executive Dashboard
+- Supplier Directory
+- Supplier 360°
+- Smart Scorecard
+- Supplier Comparison
+- Data & Reports
+
+Other modules (AI Advisor, Smart Sourcing, Risk Intelligence, Predictive Risk Lab, and Sustainable Sourcing) remain in demo mode only and are explicitly gated while Workspace data is selected. They require additional verified inputs such as current quotations and capacity, financial records, certificates, ESG audit data, cold-chain telemetry and confirmed site/route exposure. The app does not blend synthetic values into a customer's real records.
+
+The six existing scorecard weights are retained. For each supplier/product record:
+- Quality uses accepted quantity divided by inspected quantity.
+- Delivery uses on-time received quantity divided by total received quantity.
+- Price competitiveness is a relative peer score calculated only against suppliers with the same category, product, currency and unit, using historical weighted PO price. It is not a live quote or landed cost.
+- Financial stability, sustainability and certification scores remain missing until their own evidence sources are connected.
+- Missing dimensions are excluded from the score denominator, rather than set to zero.
+- The displayed score includes **score coverage**, the share of configured weight backed by observed measures. A record is ranked only when at least 50% of configured weight is supported; otherwise it remains visible but unranked.
+
+This prevents sparse supplier histories from looking as complete or reliable as suppliers with substantial evidence. The 50% threshold is an initial configurable product policy and should be validated with pilot buyers.
 
 ### Authentication and tenant access
 
@@ -183,7 +210,7 @@ The current flow uses file exports. Do not assume the data.gov.in API is enabled
 
 - Supplier-specific delivery, rejection, accepted quantity, negotiated price, capacity and order history come from the buyer's ERP/procurement records or supplier-submitted updates. There is no public feed that reliably exposes these private facts for arbitrary suppliers.
 - Weather and news feeds are external context, not confirmation that a specific supplier, farm, route or shipment is affected.
-- The current import preview is session-scoped and does not yet replace the synthetic supplier model in all workspaces. It is a controlled first step toward a customer-specific data model.
+- Workspace data mode is backed by tenant-specific MySQL records for the supported dashboard and Supplier Evaluation views. Unsupported modules remain gated rather than filling missing fields with demo values.
 - Before commercial use, obtain the appropriate data licence and API terms. Open-Meteo's free tier is restricted to non-commercial use; its commercial plans provide a commercial-use licence. IMD also publishes an API portal and its published response to an RTI request states that its APIs were being provided free for non-commercial use. Do not assume either free tier is suitable for a paid Fresh Supply service.
 
 ## Run in GitHub Codespaces or locally

@@ -17,7 +17,7 @@ ROOT = Path(__file__).parent
 sys.path.insert(0, str(ROOT))
 
 from src.data_generator import CATEGORIES, REGIONS, generate_suppliers
-from src.scoring import DEFAULT_WEIGHTS, DIMENSION_LABELS, calculate_scores
+from src.scoring import DEFAULT_WEIGHTS, DIMENSION_LABELS, calculate_scores, calculate_evidence_aware_scores
 from src.ai_advisor import ask_procurement_advisor, build_supplier_context
 from src.decision_engine import assess_perishability, build_award_pack, build_risk_watchlist, recommend_suppliers
 from src.document_intelligence import build_document_context, extract_document_text
@@ -25,6 +25,7 @@ from src.esg_engine import rank_sustainable_suppliers
 from src.disruption_monitor import fetch_disruption_articles
 from src.predictive_risk import build_predictive_risk_demo, load_phase3_validation_history
 from src.real_data import (
+    build_real_supplier_scorecard,
     derive_supplier_performance_from_tables,
     goods_receipt_template,
     market_price_template,
@@ -352,6 +353,19 @@ REQUIRED_PROCUREMENT_FIELDS = {
 }
 
 
+@st.cache_data(ttl=30, show_spinner=False)
+def cached_workspace_supplier_data(database_url: str, tenant_id: str) -> pd.DataFrame:
+    """Load the current tenant's saved procurement history for workspace analysis."""
+    engine = create_database_engine(database_url)
+    try:
+        tables = load_procurement_tables(engine, tenant_id=tenant_id)
+    finally:
+        engine.dispose()
+    if tables["suppliers"].empty or tables["purchase_orders"].empty:
+        return pd.DataFrame()
+    return build_real_supplier_scorecard(tables)
+
+
 @st.cache_data(show_spinner=False)
 def load_data() -> pd.DataFrame:
     """Load the current dataset or regenerate a reproducible expanded demo universe."""
@@ -367,6 +381,208 @@ def load_data() -> pd.DataFrame:
 def score_data(frame: pd.DataFrame, weights: dict[str, int] | None = None) -> pd.DataFrame:
     return calculate_scores(frame, weights or DEFAULT_WEIGHTS)
 
+
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def cached_workspace_supplier_data(database_url: str, tenant_id: str) -> pd.DataFrame:
+    """Load only the current tenant's persisted procurement records."""
+    engine = create_database_engine(database_url)
+    try:
+        tables = load_procurement_tables(engine, tenant_id=tenant_id)
+    finally:
+        engine.dispose()
+    if tables["suppliers"].empty or tables["purchase_orders"].empty:
+        return pd.DataFrame()
+    return build_real_supplier_scorecard(tables)
+
+
+def real_supplier_view(frame: pd.DataFrame) -> pd.DataFrame:
+    columns = [
+        "rank", "supplier_id", "supplier_name", "category", "product",
+        "country", "state", "currency", "unit", "composite_score",
+        "score_coverage_pct", "score_status", "purchase_order_count",
+        "receipt_count", "on_time_delivery_pct", "quality_score",
+        "rejection_rate_pct", "price_competitiveness",
+        "historical_weighted_po_unit_price", "evidence_level",
+    ]
+    labels = {
+        "rank": "Rank", "supplier_id": "Supplier ID",
+        "supplier_name": "Supplier", "category": "Category",
+        "product": "Product", "country": "Country", "state": "State",
+        "currency": "Currency", "unit": "Unit",
+        "composite_score": "Evidence-aware score",
+        "score_coverage_pct": "Score coverage (%)",
+        "score_status": "Evidence status",
+        "purchase_order_count": "Purchase orders",
+        "receipt_count": "Receipts",
+        "on_time_delivery_pct": "On-time delivery (%)",
+        "quality_score": "Quality acceptance (%)",
+        "rejection_rate_pct": "Rejection (%)",
+        "price_competitiveness": "Relative price score",
+        "historical_weighted_po_unit_price": "Historical PO price",
+        "evidence_level": "Evidence volume",
+    }
+    available = [column for column in columns if column in frame.columns]
+    return frame[available].rename(columns=labels)
+
+
+def filtered_real_suppliers(frame: pd.DataFrame, key: str) -> pd.DataFrame:
+    categories = sorted(frame["category"].dropna().astype(str).unique().tolist())
+    locations = sorted(frame["region"].dropna().astype(str).unique().tolist())
+    c1, c2, c3 = st.columns([1, 1, 1])
+    selected_categories = c1.multiselect(
+        "Product category", categories, default=categories, key=f"{key}_real_category"
+    )
+    selected_locations = c2.multiselect(
+        "Supplier location", locations, default=locations, key=f"{key}_real_location",
+        help="Country is preferred; state is used where country was not supplied."
+    )
+    evidence_options = ["All", "Rankable", "Insufficient evidence"]
+    evidence_filter = c3.selectbox(
+        "Evidence coverage", evidence_options, key=f"{key}_real_evidence"
+    )
+    result = frame[frame["category"].astype(str).isin(selected_categories)].copy()
+    if locations:
+        result = result[result["region"].astype("string").isin(selected_locations)].copy()
+    if evidence_filter == "Rankable":
+        result = result[result["rank"].notna()]
+    elif evidence_filter == "Insufficient evidence":
+        result = result[result["rank"].isna()]
+    return result
+
+
+def render_real_supplier_profile(row: pd.Series) -> None:
+    st.markdown(f"### {row['supplier_name']}")
+    st.caption(
+        f"{row['supplier_id']} · {row['product']} · {row['category']} · "
+        f"{row.get('country', '')} · {row.get('state', '')}"
+    )
+    rankable = pd.notna(row.get("composite_score"))
+    a, b, c, d = st.columns(4)
+    a.metric("Evidence-aware score", f"{float(row['composite_score']):.1f}/100" if rankable else "Unranked")
+    b.metric("Score coverage", f"{float(row['score_coverage_pct']):.0f}%")
+    c.metric("Purchase orders", int(row["purchase_order_count"]))
+    d.metric("Receipts", int(row["receipt_count"]))
+
+    st.caption(f"Status: **{row['score_status']}** · Evidence volume: **{row['evidence_level']}**")
+    actual_metrics = [
+        ("Quality acceptance", "quality_score", "%"),
+        ("On-time delivery", "delivery_score", "%"),
+        ("Relative price score", "price_competitiveness", "/100"),
+    ]
+    dimension_data = []
+    for label, column, suffix in actual_metrics:
+        value = row.get(column, pd.NA)
+        if pd.notna(value):
+            dimension_data.append({"Observed measure": label, "Score": float(value)})
+    left, right = st.columns([1.2, 1])
+    with left:
+        section_header("Observed supplier performance")
+        if dimension_data:
+            chart = pd.DataFrame(dimension_data)
+            fig = px.bar(
+                chart, x="Score", y="Observed measure", orientation="h",
+                color="Score", color_continuous_scale=["#dceee2", "#176b4b"],
+                range_color=(0, 100), labels={"Score": "Observed score / 100"},
+            )
+            fig.update_layout(**PLOT_LAYOUT, height=280, coloraxis_showscale=False, xaxis=dict(range=[0,100]))
+            st.plotly_chart(fig, use_container_width=True)
+        else:
+            st.info("No completed delivery or quality evidence is available yet.")
+    with right:
+        section_header("Evidence behind the metrics")
+        st.write(f"- Delivered receipt events: **{int(row['receipt_count'])}**")
+        st.write(f"- Inspections: **{int(row['quality_inspection_count'])}**")
+        st.write(f"- Inspection coverage: **{float(row['inspection_coverage_pct']):.1f}%**" if pd.notna(row.get("inspection_coverage_pct")) else "- Inspection coverage: **Not available**")
+        st.write(f"- Average delay: **{float(row['average_delay_days']):.2f} days**" if pd.notna(row.get("average_delay_days")) else "- Average delay: **Not available**")
+        price = row.get("historical_weighted_po_unit_price", pd.NA)
+        st.write(
+            f"- Historical weighted PO price: **{float(price):,.2f} {row['currency']}/{row['unit']}**"
+            if pd.notna(price) else "- Historical weighted PO price: **Not available**"
+        )
+    missing = [
+        DIMENSION_LABELS[key] for key in DIMENSION_LABELS
+        if pd.isna(row.get(key, pd.NA))
+    ]
+    if missing:
+        card_note(
+            "Evidence still needed",
+            "No verified record is currently available for: " + ", ".join(missing) +
+            ". These dimensions are excluded from the current score rather than treated as zero.",
+            "amber",
+        )
+    st.caption(
+        f"Source: {row['data_source']}. Price comparison: {row['price_comparison_status']}. "
+        "Historical PO price is not an invoice-verified landed cost or a live supplier quotation."
+    )
+
+
+def render_real_executive_cockpit(scored_frame: pd.DataFrame) -> None:
+    hero(
+        "Customer procurement data",
+        "Understand actual supplier performance.",
+        "This workspace is powered by the active customer's saved purchase orders, goods receipts and quality inspections. Missing measures remain unassessed.",
+    )
+    data = filtered_real_suppliers(scored_frame, "real_exec")
+    rankable = data[data["rank"].notna()]
+    total_receipts = int(data["receipt_count"].sum()) if len(data) else 0
+    total_pos = int(data["purchase_order_count"].sum()) if len(data) else 0
+    suppliers = int(data["supplier_id"].nunique()) if len(data) else 0
+    k1, k2, k3, k4, k5 = st.columns(5)
+    k1.metric("Suppliers", suppliers)
+    k2.metric("Supplier/product records", len(data))
+    k3.metric("Purchase orders", total_pos)
+    k4.metric("Receipts", total_receipts)
+    k5.metric("Rankable records", len(rankable))
+    if data.empty:
+        st.info("No supplier records match the current filters.")
+        return
+
+    left, right = st.columns(2)
+    with left:
+        section_header("Observed delivery performance")
+        delivery = data.dropna(subset=["on_time_delivery_pct"])
+        if not delivery.empty:
+            chart_data = delivery.groupby("category", as_index=False)["on_time_delivery_pct"].mean()
+            fig = px.bar(
+                chart_data, x="category", y="on_time_delivery_pct",
+                labels={"category": "Category", "on_time_delivery_pct": "On-time received quantity (%)"},
+                color="on_time_delivery_pct", color_continuous_scale=["#dceee2", "#176b4b"],
+            )
+            fig.update_layout(**PLOT_LAYOUT, height=330, coloraxis_showscale=False, yaxis=dict(range=[0,100]))
+            st.plotly_chart(fig, use_container_width=True)
+        else:
+            st.info("No completed deliveries with actual dates have been imported.")
+    with right:
+        section_header("Observed quality acceptance")
+        quality = data.dropna(subset=["quality_score"])
+        if not quality.empty:
+            chart_data = quality.groupby("category", as_index=False)["quality_score"].mean()
+            fig = px.bar(
+                chart_data, x="category", y="quality_score",
+                labels={"category": "Category", "quality_score": "Accepted quantity / inspected quantity (%)"},
+                color="quality_score", color_continuous_scale=["#f1e5c9", "#176b4b"],
+            )
+            fig.update_layout(**PLOT_LAYOUT, height=330, coloraxis_showscale=False, yaxis=dict(range=[0,100]))
+            st.plotly_chart(fig, use_container_width=True)
+        else:
+            st.info("No quality inspections have been imported.")
+    coverage = data["score_coverage_pct"].value_counts().sort_index().rename_axis("Evidence weight available (%)").reset_index(name="Supplier/product records")
+    section_header("Evidence coverage", "Shows how much of the configured six-dimension scorecard is supported by actual records.")
+    st.dataframe(coverage, use_container_width=True, hide_index=True)
+    low_evidence = data[data["rank"].isna()]
+    if not low_evidence.empty:
+        card_note(
+            "Some supplier records are not yet rankable",
+            f"{len(low_evidence)} supplier/product records have less than 50% of configured scorecard weight supported by evidence. Collect the missing financial, price, ESG or certification records before relying on a ranking.",
+            "amber",
+        )
+    section_header("Supplier leaders", "Ranked only where the minimum evidence threshold is met.")
+    if not rankable.empty:
+        display_table(real_supplier_view(rankable.sort_values("rank").head(20)), 430)
+    else:
+        st.info("No supplier/product record currently meets the 50% score-coverage threshold.")
 
 def money_index(value: float) -> str:
     return f"{value:,.1f}"
@@ -540,19 +756,53 @@ def render_supplier_profile(row: pd.Series, weights: dict[str, int]) -> None:
 # ---------------------------------------------------------------------------
 # Application state and navigation
 # ---------------------------------------------------------------------------
-raw = load_data()
+demo_raw = load_data()
 if "weights" not in st.session_state:
     st.session_state.weights = DEFAULT_WEIGHTS.copy()
 if "scenario" not in st.session_state:
     st.session_state.scenario = "Balanced"
 
 weights = st.session_state.weights.copy()
-scored = score_data(raw, weights)
 
 st.sidebar.markdown(
     '<div style="padding:8px 4px 14px"><div style="font-size:1.35rem;font-weight:800;font-family:Manrope,sans-serif;letter-spacing:-.04em">🌿 FRESH SUPPLY</div><div style="font-size:.68rem;letter-spacing:.15em;color:#b6d0c0">PROCUREMENT INTELLIGENCE</div></div>',
     unsafe_allow_html=True,
 )
+
+workspace_raw = pd.DataFrame()
+workspace_data_error: str | None = None
+if PERSISTENCE_ENABLED and CURRENT_TENANT_DATABASE_URL and CURRENT_TENANT_ID:
+    try:
+        workspace_raw = cached_workspace_supplier_data(
+            CURRENT_TENANT_DATABASE_URL,
+            CURRENT_TENANT_ID,
+        )
+    except Exception as exc:
+        workspace_data_error = str(exc)
+
+workspace_data_available = not workspace_raw.empty
+if workspace_data_available:
+    data_mode = st.sidebar.radio(
+        "Supplier data source",
+        ["Demo dataset", "Workspace data"],
+        index=0,
+        key="supplier_data_mode",
+        help="Workspace data uses saved procurement records from the authenticated tenant's MySQL database.",
+    )
+else:
+    data_mode = "Demo dataset"
+    if PERSISTENCE_ENABLED:
+        st.sidebar.caption("Workspace data becomes available after supplier, PO, receipt and inspection records are saved in Data & Reports.")
+    if workspace_data_error:
+        st.sidebar.warning("Saved workspace data could not be loaded. Check the tenant database connection.")
+
+workspace_mode = data_mode == "Workspace data"
+raw = workspace_raw.copy() if workspace_mode else demo_raw.copy()
+if workspace_mode:
+    scored = calculate_evidence_aware_scores(raw, weights, minimum_evidence_weight=50)
+else:
+    scored = score_data(raw, weights)
+
 st.sidebar.markdown("**WORKSPACES**")
 workspace_routes = {
     "01  Executive Dashboard": ["Executive cockpit"],
@@ -574,20 +824,33 @@ if len(views) == 1:
 else:
     page = st.sidebar.selectbox("Choose a view", views, label_visibility="visible")
 st.sidebar.divider()
-st.sidebar.markdown("**CURRENT MODEL**")
-st.sidebar.metric("Suppliers in demo", f"{len(raw):,}")
-st.sidebar.caption(f"{raw['region'].nunique()} regions · {raw['category'].nunique()} categories")
+st.sidebar.markdown("**CURRENT DATA**")
+if workspace_mode:
+    st.sidebar.metric("Supplier/product records", f"{len(raw):,}")
+    st.sidebar.caption(f"{raw['category'].nunique()} categories · {raw['supplier_id'].nunique()} suppliers")
+    st.sidebar.caption("Source: saved tenant procurement records")
+else:
+    st.sidebar.metric("Suppliers in demo", f"{len(raw):,}")
+    st.sidebar.caption(f"{raw['region'].nunique()} regions · {raw['category'].nunique()} categories")
+    st.sidebar.caption("Source: synthetic demonstration data")
 st.sidebar.caption(f"Scoring profile: {st.session_state.scenario}")
 st.sidebar.divider()
-st.sidebar.caption("Academic prototype · Synthetic data")
-st.sidebar.caption("Synthetic supplier master data · Live external news and weather signals")
+st.sidebar.caption("Workspace data is tenant-specific" if workspace_mode else "Demo data · synthetic supplier master")
+st.sidebar.caption("External news and weather remain separate contextual signals")
 
 # Global header and persistent filter context
 st.markdown('<div class="eyebrow">PROCUREMENT DECISION SUPPORT / FRESH PRODUCE</div>', unsafe_allow_html=True)
-st.markdown(
-    '<div class="prototype-note"><strong>DEMO ENVIRONMENT</strong> &nbsp; This prototype uses fictional supplier records and illustrative indicators. Scores help explain the model; they are not verified supplier facts or purchasing approval.</div>',
-    unsafe_allow_html=True,
-)
+if workspace_mode:
+    st.markdown(
+        '<div class="prototype-note"><strong>WORKSPACE DATA</strong> &nbsp; Supplier metrics are derived from this customer\'s saved procurement records. Missing financial, ESG, certification and risk evidence remains unassessed.</div>',
+        unsafe_allow_html=True,
+    )
+else:
+    st.markdown(
+        '<div class="prototype-note"><strong>DEMO ENVIRONMENT</strong> &nbsp; This view uses fictional supplier records and illustrative indicators. Scores are not verified supplier facts or purchasing approval.</div>',
+        unsafe_allow_html=True,
+    )
+
 with st.expander("Quick guide: how to use Fresh Supply", expanded=page == "Executive cockpit"):
     guide1, guide2, guide3, guide4 = st.columns(4)
     with guide1:
@@ -598,10 +861,45 @@ with st.expander("Quick guide: how to use Fresh Supply", expanded=page == "Execu
         quick_step("03 · Make a shortlist", "Evaluate and source", "Compare suppliers, set buying requirements and review the shortlist.")
     with guide4:
         quick_step("04 · Check before action", "Review risk, news and evidence", "Check supplier risk, recent disruption headlines, ESG signals and the evidence needed before selection.")
-    st.caption("Overall supplier score measures performance across six weighted dimensions. Risk is a separate view of possible exposure, not a seventh scorecard dimension.")
+    st.caption(
+        "Overall supplier score uses the six configured dimensions. In Workspace data mode, only dimensions supported by observed records contribute; the score displays its evidence coverage. Risk remains separate and is not inferred from transaction history."
+    )
 
-if page == "Executive cockpit":
-    hero("Start here · executive dashboard", "Understand your supplier portfolio.", "A simple overview of supplier performance, potential exposure and sourcing options. Use the workspaces on the left to move from an overall view to a supplier decision.")
+REAL_DATA_SUPPORTED_PAGES = {
+    "Executive cockpit",
+    "Supplier directory",
+    "Supplier 360°",
+    "Smart scorecard",
+    "Supplier comparison",
+    "Data quality & imports",
+}
+
+if workspace_mode and page not in REAL_DATA_SUPPORTED_PAGES:
+    hero(
+        "Workspace data · capability pending",
+        "This workspace needs additional verified records.",
+        "Fresh Supply is currently using this customer's saved purchase, receipt and inspection history. We have not substituted synthetic values for missing commercial, financial, ESG, certification, capacity or risk evidence.",
+    )
+    st.info(
+        "This module is available in Demo dataset mode. To enable it for Workspace data, connect and validate the specific records it needs. "
+        "Switch to Demo dataset in the sidebar to explore the illustrative workflow."
+    )
+    section_header("Available evidence for this workspace")
+    st.dataframe(
+        real_supplier_view(scored),
+        use_container_width=True,
+        hide_index=True,
+    )
+    st.caption(
+        "Supported now: actual supplier delivery, accepted/rejected quantity, inspection coverage, historical PO price, and evidence-aware supplier scoring. "
+        "Not inferred: financial health, independent ESG, certificate validity, current supplier capacity, cold-chain capability or confirmed disruption exposure."
+    )
+
+elif page == "Executive cockpit" and workspace_mode:
+    render_real_executive_cockpit(scored)
+
+elif page == "Executive cockpit":
+    hero("Start here · executive dashboard", "Understand your supplier portfolio.", "A simple overview of supplier performance, potential exposure and sourcing options.")
     data = filtered_suppliers(scored, "exec")
     avg_score = safe_mean(data, "composite_score")
     high_risk = int((data["risk_level"] == "High").sum()) if len(data) else 0
@@ -1286,6 +1584,28 @@ elif page == "Document intelligence":
     else:
         st.caption("Supported formats: searchable PDF, DOCX, TXT, Markdown and CSV. Scanned image-only PDFs require OCR and are not processed by this prototype.")
 
+elif page == "Supplier 360°" and workspace_mode:
+    hero(
+        "Supplier intelligence",
+        "Review supplier performance backed by transactions.",
+        "This profile shows actual PO, receipt and inspection evidence. Missing dimensions are deliberately left unassessed.",
+    )
+    options = scored["supplier_product_key"].tolist()
+    selected_key = st.selectbox(
+        "Select supplier and product",
+        options,
+        format_func=lambda key: (
+            f"{scored.loc[scored['supplier_product_key'].eq(key), 'supplier_name'].iloc[0]} · "
+            f"{scored.loc[scored['supplier_product_key'].eq(key), 'product'].iloc[0]} · "
+            f"{scored.loc[scored['supplier_product_key'].eq(key), 'category'].iloc[0]}"
+        ),
+        key="real_supplier_360_key",
+    )
+    row = scored.loc[scored["supplier_product_key"].eq(selected_key)].iloc[0]
+    render_real_supplier_profile(row)
+    with st.expander("Full supplier/product evidence record"):
+        st.json(row.to_dict())
+
 elif page == "Supplier 360°":
     hero("Supplier intelligence", "Understand the supplier behind the score.", "Explore performance, operational indicators and modelled risk in one structured profile.")
     names = scored.sort_values("supplier_name")["supplier_name"].tolist()
@@ -1295,6 +1615,46 @@ elif page == "Supplier 360°":
         render_supplier_profile(row, weights)
         with st.expander("Full supplier record"):
             st.json(row.to_dict())
+
+elif page == "Supplier directory" and workspace_mode:
+    hero(
+        "Supplier directory",
+        "Find suppliers using actual procurement history.",
+        "Search customer supplier/product records and filter by product category, recorded location and evidence coverage.",
+    )
+    data = filtered_real_suppliers(scored, "directory")
+    c1, c2 = st.columns([2, 1])
+    query = c1.text_input(
+        "Search suppliers",
+        placeholder="Supplier, product, country, district or supplier ID",
+        key="real_supplier_directory_search",
+    )
+    min_score = c2.slider(
+        "Minimum evidence-aware score", 0, 100, 0,
+        key="real_supplier_directory_min_score",
+    )
+    include_unranked = st.checkbox(
+        "Include records with insufficient evidence",
+        value=True,
+        key="real_supplier_directory_unranked",
+    )
+    if query:
+        mask = data.astype(str).apply(
+            lambda column: column.str.contains(query, case=False, na=False)
+        ).any(axis=1)
+        data = data[mask]
+    if include_unranked:
+        data = data[data["composite_score"].isna() | data["composite_score"].ge(min_score)]
+    else:
+        data = data[data["composite_score"].notna() & data["composite_score"].ge(min_score)]
+    st.markdown(f"**{len(data):,} supplier/product records found**")
+    st.dataframe(real_supplier_view(data.sort_values(["rank", "supplier_name"], na_position="last")), use_container_width=True, height=520, hide_index=True)
+    st.download_button(
+        "Download real supplier directory",
+        data=data.to_csv(index=False).encode("utf-8"),
+        file_name="fresh_supply_real_supplier_directory.csv",
+        mime="text/csv",
+    )
 
 elif page == "Supplier directory":
     hero("Supplier directory", "Find and filter suppliers.", "Search the demonstration supplier list, narrow it by category and region, and open a supplier profile to understand its strengths and potential concerns.")
@@ -1309,6 +1669,89 @@ elif page == "Supplier directory":
     st.markdown(f"**{len(data):,} suppliers found**")
     display_table(supplier_view(data.sort_values("rank")), 520)
     export_controls(data, "fresh_supply_supplier_directory.xlsx")
+
+elif page == "Smart scorecard" and workspace_mode:
+    hero(
+        "Evidence-aware supplier scorecard",
+        "Set priorities without inventing missing supplier information.",
+        "The six configured dimensions are retained. Only observed dimensions contribute to each supplier's score, and every score shows its evidence coverage.",
+    )
+    presets: dict[str, dict[str, int]] = {
+        "Balanced": DEFAULT_WEIGHTS,
+        "Quality first": {"quality_score": 35, "delivery_score": 25, "financial_stability": 10, "price_competitiveness": 5, "sustainability_score": 10, "certification_score": 15},
+        "Cost optimised": {"quality_score": 15, "delivery_score": 20, "financial_stability": 10, "price_competitiveness": 35, "sustainability_score": 10, "certification_score": 10},
+        "Sustainability first": {"quality_score": 20, "delivery_score": 15, "financial_stability": 10, "price_competitiveness": 5, "sustainability_score": 35, "certification_score": 15},
+    }
+    with st.expander("How evidence-aware scoring works"):
+        st.write("A dimension contributes only when the tenant has a validated value for that supplier/product. Missing data is excluded from the denominator, not treated as zero.")
+        st.write("A record is ranked only when at least 50% of the configured scorecard weight is supported by evidence. Lower-coverage records remain visible but unranked.")
+        st.write("Relative price competitiveness is computed only against suppliers with the same product, currency and unit. It is based on historical weighted PO price, not a live quote.")
+    preset_cols = st.columns(4)
+    for col, name in zip(preset_cols, presets):
+        if col.button(name, use_container_width=True, type="primary" if st.session_state.scenario == name else "secondary", key=f"real_preset_{name}"):
+            st.session_state.weights = presets[name].copy()
+            for key, value in presets[name].items():
+                st.session_state[f"weight_{key}"] = value
+            st.session_state.scenario = name
+            st.rerun()
+    st.caption(f"Active profile: **{st.session_state.scenario}** · 50% minimum evidence coverage.")
+    left, right = st.columns(2)
+    edited: dict[str, int] = {}
+    for i, (key, label) in enumerate(DIMENSION_LABELS.items()):
+        target = left if i < 3 else right
+        with target:
+            edited[key] = st.slider(label, 0, 60, int(st.session_state.weights[key]), 1, key=f"real_weight_{key}")
+    total = sum(edited.values())
+    a, b = st.columns([1, 3])
+    a.metric("Weight total", f"{total}%")
+    b.progress(min(total / 100, 1.0))
+    if total == 100:
+        st.session_state.weights = edited
+        if st.session_state.scenario != "Custom" and edited != presets.get(st.session_state.scenario):
+            st.session_state.scenario = "Custom"
+        ranked = calculate_evidence_aware_scores(raw, edited, minimum_evidence_weight=50)
+        baseline = calculate_evidence_aware_scores(raw, DEFAULT_WEIGHTS, minimum_evidence_weight=50)
+        rankable = ranked[ranked["rank"].notna()].copy()
+        a, b, c = st.columns(3)
+        a.metric("Supplier/product records", len(ranked))
+        b.metric("Rankable records", len(rankable))
+        c.metric("Insufficient evidence", int(ranked["rank"].isna().sum()))
+        section_header("Ranking under current priorities")
+        if rankable.empty:
+            st.info("No supplier/product record meets the 50% evidence coverage threshold under the current data.")
+        else:
+            st.dataframe(real_supplier_view(rankable.sort_values("rank").head(50)), use_container_width=True, height=500, hide_index=True)
+        section_header("Score coverage and missing evidence")
+        coverage_view = ranked[[
+            "supplier_name", "product", "score_coverage_pct", "score_dimension_count",
+            "score_status", "quality_score", "delivery_score", "financial_stability",
+            "price_competitiveness", "sustainability_score", "certification_score",
+        ]].copy()
+        st.dataframe(coverage_view, use_container_width=True, hide_index=True)
+        moved = ranked[["supplier_product_key", "supplier_name", "rank"]].merge(
+            baseline[["supplier_product_key", "rank"]],
+            on="supplier_product_key", suffixes=("_new", "_baseline"), validate="one_to_one",
+        )
+        comparable = moved.dropna(subset=["rank_new", "rank_baseline"]).copy()
+        if not comparable.empty:
+            comparable["rank_change"] = comparable["rank_baseline"] - comparable["rank_new"]
+            section_header("Largest ranking movements", "Only supplier/product records rankable under both weighting profiles are compared.")
+            movers = comparable.reindex(comparable["rank_change"].abs().sort_values(ascending=False).index).head(12).sort_values("rank_change")
+            fig = px.bar(
+                movers, x="rank_change", y="supplier_name", orientation="h", color="rank_change",
+                color_continuous_scale=["#c96f60", "#e5e8e5", "#3d9467"],
+                labels={"rank_change": "Places improved (+) / declined (-)", "supplier_name": "Supplier"},
+            )
+            fig.update_layout(**PLOT_LAYOUT, height=390, coloraxis_showscale=False, yaxis_title=None)
+            st.plotly_chart(fig, use_container_width=True)
+        st.download_button(
+            "Download evidence-aware scorecard",
+            data=ranked.to_csv(index=False).encode("utf-8"),
+            file_name="fresh_supply_evidence_aware_scorecard.csv",
+            mime="text/csv",
+        )
+    else:
+        st.warning(f"Adjust the weights by {100 - total:+d} percentage points to apply the model." if total < 100 else f"Reduce the weights by {total - 100} percentage points to apply the model.")
 
 elif page == "Smart scorecard":
     hero("Supplier scorecard", "Choose what matters most.", "Set the importance of quality, delivery, financial strength, price, sustainability and certifications. See how your priorities change supplier rankings.")
@@ -1367,6 +1810,57 @@ elif page == "Smart scorecard":
         export_controls(ranked, "fresh_supply_dynamic_scorecard.xlsx")
     else:
         st.warning(f"Adjust the weights by {100 - total:+d} percentage points to apply the model." if total < 100 else f"Reduce the weights by {total - 100} percentage points to apply the model.")
+
+elif page == "Supplier comparison" and workspace_mode:
+    hero(
+        "Supplier comparison",
+        "Compare observed supplier performance.",
+        "Compare two to four supplier/product records. Blank dimensions mean the underlying evidence has not been supplied.",
+    )
+    options = scored["supplier_product_key"].tolist()
+    selected = st.multiselect(
+        "Choose supplier/product records",
+        options,
+        default=options[:min(3, len(options))],
+        max_selections=4,
+        format_func=lambda key: (
+            f"{scored.loc[scored['supplier_product_key'].eq(key), 'supplier_name'].iloc[0]} · "
+            f"{scored.loc[scored['supplier_product_key'].eq(key), 'product'].iloc[0]}"
+        ),
+        key="real_supplier_comparison",
+    )
+    if len(selected) >= 2:
+        comp = scored[scored["supplier_product_key"].isin(selected)].copy()
+        dimensions = [
+            key for key in DIMENSION_LABELS
+            if key in comp.columns and comp[key].notna().any()
+        ]
+        if dimensions:
+            labels = [DIMENSION_LABELS[key] for key in dimensions]
+            fig = go.Figure()
+            for _, row in comp.iterrows():
+                fig.add_trace(go.Scatterpolar(
+                    r=[float(row[key]) if pd.notna(row[key]) else None for key in dimensions],
+                    theta=labels, fill="toself", name=f"{row['supplier_name']} · {row['product']}", opacity=.72,
+                ))
+            fig.update_layout(
+                **PLOT_LAYOUT, height=480,
+                polar=dict(bgcolor="rgba(232,242,235,.35)", radialaxis=dict(visible=True, range=[0,100], gridcolor="#dce5de")),
+                legend=dict(orientation="h", y=-.14),
+            )
+            st.plotly_chart(fig, use_container_width=True)
+        st.dataframe(real_supplier_view(comp), use_container_width=True, hide_index=True)
+        rankable = comp.dropna(subset=["composite_score"])
+        if not rankable.empty:
+            best = rankable.loc[rankable["composite_score"].idxmax()]
+            card_note(
+                "Highest evidence-aware score",
+                f"{best['supplier_name']} · {best['product']} leads at {best['composite_score']:.1f}/100 with {best['score_coverage_pct']:.0f}% score coverage. Review the underlying evidence before selecting a supplier.",
+            )
+        else:
+            st.info("The selected records do not currently meet the minimum evidence coverage threshold.")
+    else:
+        render_empty("Select at least two supplier/product records to compare.")
 
 elif page == "Supplier comparison":
     hero("Supplier comparison", "See the strengths behind each score.", "Choose two to four suppliers to compare their six performance dimensions side by side. Use the chart to spot trade-offs, not just the highest overall score.")
@@ -1831,10 +2325,12 @@ elif page == "Data quality & imports":
                         source_filename=st.session_state.get("real_procurement_source_filename", "procurement-upload"),
                         created_by=CURRENT_ACTOR_ID,
                     )
+                    cached_workspace_supplier_data.clear()
                     if saved["created"]:
                         st.success(f"Saved {sum(saved['row_counts'].values()):,} procurement records. Import batch: {saved['batch_id']}")
                     else:
                         st.info(f"This exact dataset was already saved. Existing import batch: {saved['batch_id']}")
+                    st.rerun()
 
                 if load_clicked:
                     saved_tables = load_procurement_tables(real_db_engine, tenant_id=real_tenant_id)
@@ -1881,9 +2377,9 @@ elif page == "Data quality & imports":
             "The weighted PO price uses the purchase-order unit price multiplied by received quantity; it is not an invoice-verified final cost."
         )
         st.warning(
-            "This is a real-data analysis preview for the current app session. It does not yet replace the synthetic scorecard "
-            "in the other workspaces. Financial stability, sustainability, certificates, supplier capacity and cold-chain capability "
-            "require separate verified sources."
+            "These records now power Workspace data mode in the Executive Dashboard and Supplier Evaluation workspaces. "
+            "Risk, ESG, Smart Sourcing, capacity and cold-chain decisions remain unavailable in Workspace data mode until their "
+            "specific verified source records are connected. Financial stability, sustainability, certifications and capacity are never inferred from purchase transactions."
         )
     else:
         st.info("No validated real supplier performance data is loaded in this session yet.")

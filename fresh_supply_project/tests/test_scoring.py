@@ -4,7 +4,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pandas as pd
 import pytest
 from src.data_generator import generate_suppliers
-from src.scoring import DEFAULT_WEIGHTS, calculate_scores, validate_weights
+from src.scoring import DEFAULT_WEIGHTS, calculate_scores, calculate_evidence_aware_scores, validate_weights
 
 def test_dataset_has_120_suppliers_and_all_categories_regions():
     df = generate_suppliers(120, 42)
@@ -315,3 +315,80 @@ def test_ai_supplier_search_can_apply_commercial_eligibility_gates():
     assert any(row["supplier_id"] == candidate["supplier_id"] for row in result["suppliers"])
     assert result["criteria"]["required_monthly_volume_tonnes"] == float(candidate["monthly_capacity_tonnes"])
     assert "estimated_unit_price_usd_per_kg" in result["suppliers"][0]
+
+
+
+def test_evidence_aware_score_renormalises_only_observed_dimensions():
+    frame = pd.DataFrame([
+        {
+            "supplier_id": "S-1",
+            "quality_score": 90,
+            "delivery_score": 80,
+            "financial_stability": pd.NA,
+            "price_competitiveness": pd.NA,
+            "sustainability_score": pd.NA,
+            "certification_score": pd.NA,
+        }
+    ])
+    result = calculate_evidence_aware_scores(frame).iloc[0]
+
+    assert result["score_coverage_pct"] == 50
+    assert result["score_dimension_count"] == 2
+    assert result["composite_score"] == 85
+    assert result["rank"] == 1
+    assert result["score_status"] == "Provisional · partial evidence"
+
+
+def test_evidence_aware_score_does_not_rank_below_minimum_evidence_coverage():
+    frame = pd.DataFrame([
+        {
+            "supplier_id": "S-1",
+            "quality_score": 95,
+            "delivery_score": pd.NA,
+            "financial_stability": pd.NA,
+            "price_competitiveness": pd.NA,
+            "sustainability_score": pd.NA,
+            "certification_score": pd.NA,
+        }
+    ])
+    result = calculate_evidence_aware_scores(frame, minimum_evidence_weight=50).iloc[0]
+
+    assert result["score_coverage_pct"] == 25
+    assert pd.isna(result["composite_score"])
+    assert pd.isna(result["rank"])
+    assert result["score_status"] == "Insufficient evidence"
+
+
+def test_evidence_aware_score_preserves_full_scorecard_when_all_dimensions_exist():
+    frame = pd.DataFrame([{
+        "supplier_id": "S-1",
+        "quality_score": 90,
+        "delivery_score": 80,
+        "financial_stability": 70,
+        "price_competitiveness": 60,
+        "sustainability_score": 50,
+        "certification_score": 40,
+    }])
+    result = calculate_evidence_aware_scores(frame).iloc[0]
+
+    expected = sum(frame.iloc[0][key] * weight / 100 for key, weight in DEFAULT_WEIGHTS.items())
+    assert result["score_coverage_pct"] == 100
+    assert result["score_dimension_count"] == 6
+    assert result["composite_score"] == round(expected, 2)
+    assert result["score_status"] == "Full scorecard coverage"
+
+
+def test_evidence_aware_score_validates_dimension_range_and_threshold():
+    frame = pd.DataFrame([{
+        "supplier_id": "S-1",
+        "quality_score": 101,
+        "delivery_score": 80,
+        "financial_stability": 70,
+        "price_competitiveness": 60,
+        "sustainability_score": 50,
+        "certification_score": 40,
+    }])
+    with pytest.raises(ValueError, match="between 0 and 100"):
+        calculate_evidence_aware_scores(frame)
+    with pytest.raises(ValueError, match="minimum_evidence_weight"):
+        calculate_evidence_aware_scores(frame.assign(quality_score=90), minimum_evidence_weight=0)
