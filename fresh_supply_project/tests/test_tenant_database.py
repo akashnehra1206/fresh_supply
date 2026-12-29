@@ -178,8 +178,7 @@ def test_mysql_tenant_user_cannot_access_another_database_or_control_database():
     user_a, user_b = f"fsu_a_{suffix}", f"fsu_b_{suffix}"
     password_a, password_b = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
 
-    tenant_url_a = None
-    tenant_url_b = None
+    tenant_engines = []
     try:
         with admin_engine.begin() as connection:
             connection.exec_driver_sql(
@@ -212,6 +211,7 @@ def test_mysql_tenant_user_cannot_access_another_database_or_control_database():
         )
 
         engine_a = create_database_engine(tenant_url_a.render_as_string(hide_password=False))
+        tenant_engines.append(engine_a)
         with engine_a.connect() as connection:
             connection.exec_driver_sql("CREATE TABLE tenant_a_only (id INT PRIMARY KEY)")
             connection.exec_driver_sql("INSERT INTO tenant_a_only (id) VALUES (1)")
@@ -222,6 +222,7 @@ def test_mysql_tenant_user_cannot_access_another_database_or_control_database():
         wrong_tenant_engine = create_database_engine(
             wrong_tenant_url.render_as_string(hide_password=False)
         )
+        tenant_engines.append(wrong_tenant_engine)
         with pytest.raises(OperationalError):
             with wrong_tenant_engine.connect() as connection:
                 connection.exec_driver_sql("SELECT 1")
@@ -236,17 +237,16 @@ def test_mysql_tenant_user_cannot_access_another_database_or_control_database():
             port=admin.port or 3306,
             database=control_base.database,
         )
-        control_engine = create_database_engine(
+        restricted_control_engine = create_database_engine(
             control_database.render_as_string(hide_password=False)
         )
+        tenant_engines.append(restricted_control_engine)
         with pytest.raises(OperationalError):
-            with control_engine.connect() as connection:
+            with restricted_control_engine.connect() as connection:
                 connection.exec_driver_sql("SELECT 1")
-
-        engine_a.dispose()
-        wrong_tenant_engine.dispose()
-        control_engine.dispose()
     finally:
+        for tenant_engine in tenant_engines:
+            tenant_engine.dispose()
         drop_tenant_database_for_test(
             admin_engine, database_name=db_a, database_username=user_a
         )
