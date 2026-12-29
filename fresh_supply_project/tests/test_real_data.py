@@ -49,8 +49,8 @@ def test_transaction_history_derives_actual_quality_delivery_and_fill_metrics():
     assert supplier["delivered_order_count"] == 2
     assert supplier["on_time_delivery_pct"] == 50
     assert supplier["delivery_score"] == 50
-    assert supplier["quality_score"] == pytest.approx(176 / 190 * 100)
-    assert supplier["rejection_rate_pct"] == pytest.approx(14 / 190 * 100)
+    assert supplier["quality_score"] == pytest.approx(round(176 / 190 * 100, 2))
+    assert supplier["rejection_rate_pct"] == pytest.approx(round(14 / 190 * 100, 2))
     assert supplier["order_fill_rate_pct"] == 95
     assert supplier["average_delay_days"] == 1
     assert supplier["average_lead_time_days"] == 3
@@ -81,7 +81,8 @@ def test_transaction_template_contains_all_required_fields():
         "purchase_order_id", "supplier_id", "supplier_name", "category", "product",
         "po_date", "promised_delivery_date", "actual_delivery_date",
         "quantity_ordered", "quantity_received", "quantity_accepted",
-        "unit_price", "currency", "unit",
+        "unit_price", "currency", "unit", "country", "state", "district", "city",
+        "latitude", "longitude",
     ]
 
 
