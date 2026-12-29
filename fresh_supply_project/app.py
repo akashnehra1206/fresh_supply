@@ -72,6 +72,23 @@ def cached_database_engine(database_url: str):
     return create_database_engine(database_url)
 
 
+def app_config_value(key: str, default: str | None = None) -> str | None:
+    """Read non-secret app settings from environment first, then Streamlit secrets."""
+    value = os.getenv(key)
+    if value is not None:
+        return value
+    try:
+        secret_value = st.secrets.get(key)
+    except Exception:
+        secret_value = None
+    return str(secret_value) if secret_value is not None else default
+
+
+def configured_database_url() -> str | None:
+    """Support Codespaces environment variables and Streamlit Cloud secrets."""
+    return get_database_url() or app_config_value("FRESH_SUPPLY_DATABASE_URL")
+
+
 @st.cache_data(show_spinner=False)
 def cached_predictive_risk_demo() -> dict[str, Any]:
     return build_predictive_risk_demo(history=load_phase3_validation_history())
@@ -86,9 +103,9 @@ st.set_page_config(
 # ---------------------------------------------------------------------------
 # Authentication and tenant context
 # ---------------------------------------------------------------------------
-AUTH_MODE = os.getenv("FRESH_SUPPLY_AUTH_MODE", "disabled").strip().lower()
-PERSISTENCE_ENABLED = os.getenv("FRESH_SUPPLY_ENABLE_PERSISTENCE", "").strip().lower() in {"1", "true", "yes"}
-APP_DATABASE_URL = get_database_url()
+AUTH_MODE = str(app_config_value("FRESH_SUPPLY_AUTH_MODE", "disabled")).strip().lower()
+PERSISTENCE_ENABLED = str(app_config_value("FRESH_SUPPLY_ENABLE_PERSISTENCE", "")).strip().lower() in {"1", "true", "yes"}
+APP_DATABASE_URL = configured_database_url()
 CURRENT_TENANT_ID: str | None = None
 CURRENT_ACTOR_ID = "demo-user"
 CURRENT_ROLE = "viewer"
@@ -105,11 +122,11 @@ def stop_with_auth_message(message: str, *, show_logout: bool = False) -> None:
 if AUTH_MODE == "development":
     # This bypass is deliberately restricted to the Codespaces devcontainer.
     # Do not set this mode in Streamlit Community Cloud or a customer environment.
-    if os.getenv("FRESH_SUPPLY_ENVIRONMENT") != "codespaces":
+    if app_config_value("FRESH_SUPPLY_ENVIRONMENT") != "codespaces":
         stop_with_auth_message("Development authentication is only allowed inside the configured Codespaces environment.")
     if not PERSISTENCE_ENABLED or not APP_DATABASE_URL:
         stop_with_auth_message("Codespaces persistence is enabled without a configured MySQL database.")
-    CURRENT_TENANT_ID = os.getenv("FRESH_SUPPLY_TENANT_ID", "").strip()
+    CURRENT_TENANT_ID = str(app_config_value("FRESH_SUPPLY_TENANT_ID", "")).strip()
     if CURRENT_TENANT_ID != "codespaces-development":
         stop_with_auth_message("The Codespaces development tenant is missing or invalid.")
     CURRENT_ACTOR_ID = os.getenv("FRESH_SUPPLY_ACTOR_ID", "codespaces-user").strip() or "codespaces-user"
@@ -137,7 +154,7 @@ elif AUTH_MODE == "oidc":
         st.title("Fresh Supply")
         st.subheader("Sign in to your procurement workspace")
         st.caption("Access is invitation-only. Your account must be assigned to an active customer workspace.")
-        st.button("Continue with Google / Microsoft", on_click=st.login, type="primary")
+        st.button("Continue with your work account", on_click=st.login, type="primary")
         st.stop()
 
     try:
@@ -1740,13 +1757,13 @@ elif page == "Data quality & imports":
             st.session_state.pop("validated_real_procurement_tables", None)
             st.error(f"Could not validate the linked procurement files: {exc}")
 
-    real_database_url = get_database_url()
+    real_database_url = APP_DATABASE_URL
     real_tenant_id = CURRENT_TENANT_ID or ""
     real_persistence_enabled = PERSISTENCE_ENABLED and bool(real_tenant_id) and bool(APP_DATABASE_URL)
     if real_persistence_enabled and real_database_url and real_tenant_id:
         with st.container(border=True):
             section_header("Development MySQL storage", "Save validated imports so they remain available after the Streamlit session ends. This development workspace is not customer-isolated and must only contain synthetic or anonymised test data.")
-            st.caption(f"Database configured · Development tenant: {real_tenant_id}")
+            st.caption(f"Database configured · Active workspace: {real_tenant_id}")
             try:
                 real_db_engine = cached_database_engine(real_database_url)
                 check_database_connection(real_db_engine)
