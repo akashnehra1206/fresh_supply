@@ -188,10 +188,10 @@ def test_mysql_tenant_user_cannot_access_another_database_or_control_database():
                 f"CREATE DATABASE `{db_b}` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
             )
             connection.exec_driver_sql(
-                f"CREATE USER '{user_a}'@'%' IDENTIFIED BY %s", (password_a,)
+                f"CREATE USER '{user_a}'@'%' IDENTIFIED BY '{password_a}'"
             )
             connection.exec_driver_sql(
-                f"CREATE USER '{user_b}'@'%' IDENTIFIED BY %s", (password_b,)
+                f"CREATE USER '{user_b}'@'%' IDENTIFIED BY '{password_b}'"
             )
             connection.exec_driver_sql(
                 f"GRANT ALL PRIVILEGES ON `{db_a}`.* TO '{user_a}'@'%'"
