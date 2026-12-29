@@ -17,6 +17,7 @@ from src.persistence import (
     Tenant,
     TenantDatabaseRegistry,
     TenantMembership,
+    UserIdentity,
     create_database_engine,
 )
 
@@ -68,6 +69,10 @@ def resolve_tenant_database_route(
                 TenantMembership.tenant_id == Tenant.tenant_id,
             )
             .join(
+                UserIdentity,
+                UserIdentity.identity_id == TenantMembership.identity_id,
+            )
+            .join(
                 TenantDatabaseRegistry,
                 TenantDatabaseRegistry.tenant_id == Tenant.tenant_id,
             )
@@ -76,14 +81,17 @@ def resolve_tenant_database_route(
                 Tenant.status == "active",
                 TenantMembership.identity_id == identity_id,
                 TenantMembership.status == "active",
+                UserIdentity.status == "active",
                 TenantDatabaseRegistry.provisioning_status == "ready",
             )
         ).one_or_none()
 
     if row is None:
         raise TenantDatabaseAccessError(
-            "No active membership and ready database are registered for this workspace."
+            "No active user membership and ready database are registered for this workspace."
         )
+    if row.role not in {"owner", "admin", "procurement_manager", "analyst", "viewer"}:
+        raise TenantDatabaseAccessError("The user has an unsupported workspace role.")
     if not row.database_name or not row.database_username or not row.connection_secret_ref:
         raise TenantDatabaseAccessError("The tenant database registry entry is incomplete.")
 
