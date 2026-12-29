@@ -7,19 +7,19 @@ services:
       - ..:/workspaces/fresh_supply:cached
     command: sleep infinity
     environment:
-      DB_HOST: mysql
-      DB_PORT: "3306"
-      DB_NAME: fresh_supply_dev
-      DB_USER: fresh_supply_app
-      DB_PASSWORD: dev_only_password
-      FRESH_SUPPLY_DATABASE_URL: mysql+pymysql://fresh_supply_app:dev_only_password@mysql:3306/fresh_supply_dev
+      FRESH_SUPPLY_CONTROL_DATABASE_URL: mysql+pymysql://fresh_supply_app:dev_only_password@mysql:3306/fresh_supply_dev
+      FRESH_SUPPLY_TENANT_DB_URL_CODESPACES_DEVELOPMENT: mysql+pymysql://fresh_supply_tenant_user:dev_only_tenant_password@mysql:3306/fresh_supply_tenant_codespaces
+      FRESH_SUPPLY_TENANT_MIGRATION_DATABASE_URL: mysql+pymysql://fresh_supply_tenant_user:dev_only_tenant_password@mysql:3306/fresh_supply_tenant_codespaces
       FRESH_SUPPLY_ENABLE_PERSISTENCE: "true"
       FRESH_SUPPLY_AUTH_MODE: development
       FRESH_SUPPLY_ENVIRONMENT: codespaces
       FRESH_SUPPLY_TENANT_ID: codespaces-development
+      FRESH_SUPPLY_ACTOR_ID: 00000000-0000-0000-0000-000000000001
     depends_on:
       mysql:
         condition: service_healthy
+      tenant-bootstrap:
+        condition: service_completed_successfully
 
   mysql:
     image: mysql:8.4
@@ -36,6 +36,21 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+
+  # This one-shot helper has the disposable development root credential.
+  # The Streamlit app container never receives this credential.
+  tenant-bootstrap:
+    image: mysql:8.4
+    restart: "no"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      MYSQL_ROOT_PASSWORD: dev_only_root_password
+      FRESH_SUPPLY_DEV_TENANT_DB_PASSWORD: dev_only_tenant_password
+    volumes:
+      - ..:/workspaces/fresh_supply:ro
+    entrypoint: ["/bin/bash", "/workspaces/fresh_supply/.devcontainer/bootstrap-tenant-db.sh"]
 
 volumes:
   mysql-data:
