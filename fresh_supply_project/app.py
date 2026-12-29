@@ -25,10 +25,14 @@ from src.esg_engine import rank_sustainable_suppliers
 from src.disruption_monitor import fetch_disruption_articles
 from src.predictive_risk import build_predictive_risk_demo, load_phase3_validation_history
 from src.real_data import (
-    derive_supplier_performance,
+    derive_supplier_performance_from_tables,
+    goods_receipt_template,
     market_price_template,
     prepare_market_price_data,
-    transaction_template,
+    purchase_order_template,
+    quality_inspection_template,
+    supplier_template,
+    validate_procurement_tables,
 )
 from src.live_intelligence import (
     build_alert_register,
@@ -1538,73 +1542,106 @@ elif page == "Sustainable sourcing":
 elif page == "Data quality & imports":
     hero("Data & reports", "Connect real procurement evidence.", "Import purchase, receipt and mandi-price records from real operating sources. Fresh Supply calculates only what the evidence supports; missing supplier information stays unrated.")
 
-    section_header("1. Supplier performance from actual transactions", "Start with purchase-order and goods-receipt exports from the buyer's ERP, accounting system or procurement spreadsheets.")
-    st.caption("Download the CSV template, map your export to these columns, and upload it. One row should represent one supplier/product purchase-order line.")
-    template_csv = transaction_template().to_csv(index=False).encode("utf-8")
-    st.download_button(
-        "Download transaction history template",
-        data=template_csv,
-        file_name="fresh_supply_transaction_history_template.csv",
-        mime="text/csv",
-        key="download_real_transaction_template",
-    )
-    with st.expander("What fields are required?"):
-        st.markdown(
-            "- **Identifiers:** purchase_order_id, supplier_id, supplier_name, category, product\n"
-            "- **Dates:** po_date, promised_delivery_date, actual_delivery_date (leave actual date blank if not delivered)\n"
-            "- **Quantities:** quantity_ordered, quantity_received, quantity_accepted\n"
-            "- **Commercial:** unit_price, currency, unit\n"
-            "- **Optional supplier location:** country, state, district, city, latitude, longitude\n\n"
-            "Use consistent units and currency for each supplier/product comparison. Accepted quantity must not exceed received quantity."
-        )
-    transaction_upload = st.file_uploader(
-        "Upload purchase-order and receipt history (CSV or Excel)",
-        type=["csv", "xlsx"],
-        key="real_transaction_history_upload",
-    )
-    if transaction_upload is not None:
-        try:
-            uploaded_transactions = (
-                pd.read_csv(transaction_upload)
-                if transaction_upload.name.lower().endswith(".csv")
-                else pd.read_excel(transaction_upload)
+    section_header("1. Supplier performance from actual transactions", "Use four linked exports. This model supports multiple purchase-order lines, partial deliveries and multiple quality inspections against one receipt.")
+    st.caption("Download the four templates, map the customer's ERP or spreadsheet exports to them, and upload all four files. The files are joined by supplier_id, purchase_order_id + po_line_id, and receipt_id.")
+
+    template_cols = st.columns(4)
+    template_files = [
+        ("Supplier master template", supplier_template, "fresh_supply_supplier_master_template.csv"),
+        ("Purchase-order template", purchase_order_template, "fresh_supply_purchase_orders_template.csv"),
+        ("Goods-receipt template", goods_receipt_template, "fresh_supply_goods_receipts_template.csv"),
+        ("Quality-inspection template", quality_inspection_template, "fresh_supply_quality_inspections_template.csv"),
+    ]
+    for col, (label, factory, filename) in zip(template_cols, template_files):
+        with col:
+            st.download_button(
+                label,
+                data=factory().to_csv(index=False).encode("utf-8"),
+                file_name=filename,
+                mime="text/csv",
+                key=f"download_{filename}",
+                use_container_width=True,
             )
-            derived = derive_supplier_performance(uploaded_transactions)
+
+    with st.expander("How the four files connect", expanded=False):
+        st.markdown(
+            "- **Supplier master:** one row per supplier. Required: supplier_id and supplier_name. Location fields are optional.\n"
+            "- **Purchase orders:** one row per PO line. Required: purchase_order_id, po_line_id, supplier_id, category, product, order_date, promised_delivery_date, quantity_ordered, unit_price, currency and unit.\n"
+            "- **Goods receipts:** one row per delivery/receipt. Required: receipt_id, purchase_order_id, po_line_id, receipt_date and quantity_received. Multiple receipts can link to the same PO line.\n"
+            "- **Quality inspections:** one row per inspection event. Required: inspection_id, receipt_id, inspection_date, quantity_inspected, quantity_accepted and quantity_rejected. Multiple inspections can link to one receipt.\n\n"
+            "Dates must be parseable. Quantities must use the same unit as the linked PO line. For each inspection, accepted + rejected must equal inspected, and total inspected quantity cannot exceed the receipt quantity."
+        )
+
+    st.markdown("**Upload the four linked files**")
+    upload_cols = st.columns(2)
+    with upload_cols[0]:
+        supplier_upload = st.file_uploader("1. Supplier master (CSV or Excel)", type=["csv", "xlsx"], key="real_supplier_master_upload")
+        po_upload = st.file_uploader("2. Purchase orders (CSV or Excel)", type=["csv", "xlsx"], key="real_purchase_orders_upload")
+    with upload_cols[1]:
+        receipt_upload = st.file_uploader("3. Goods receipts (CSV or Excel)", type=["csv", "xlsx"], key="real_goods_receipts_upload")
+        inspection_upload = st.file_uploader("4. Quality inspections (CSV or Excel)", type=["csv", "xlsx"], key="real_quality_inspections_upload")
+
+    real_uploads = {
+        "suppliers": supplier_upload,
+        "purchase_orders": po_upload,
+        "goods_receipts": receipt_upload,
+        "quality_inspections": inspection_upload,
+    }
+    provided_uploads = {name: upload for name, upload in real_uploads.items() if upload is not None}
+    if provided_uploads and len(provided_uploads) < len(real_uploads):
+        st.info("Upload all four linked files to calculate supplier performance. Missing: " + ", ".join(sorted(set(real_uploads) - set(provided_uploads))))
+    elif len(provided_uploads) == len(real_uploads):
+        try:
+            uploaded_tables = {}
+            for name, upload in real_uploads.items():
+                uploaded_tables[name] = (
+                    pd.read_csv(upload)
+                    if upload.name.lower().endswith(".csv")
+                    else pd.read_excel(upload)
+                )
+            validated_tables = validate_procurement_tables(**uploaded_tables)
+            derived = derive_supplier_performance_from_tables(validated_tables)
             st.session_state["real_supplier_performance_preview"] = derived
-            st.session_state["real_supplier_performance_filename"] = transaction_upload.name
+            st.session_state["real_supplier_table_counts"] = {
+                "suppliers": len(validated_tables["suppliers"]),
+                "purchase_orders": len(validated_tables["purchase_orders"]),
+                "goods_receipts": len(validated_tables["goods_receipts"]),
+                "quality_inspections": len(validated_tables["quality_inspections"]),
+            }
             st.success(
-                f"Processed {len(uploaded_transactions):,} purchase-order lines into "
-                f"{len(derived):,} supplier/product performance records."
+                "All four files passed cross-table validation. "
+                f"Calculated {len(derived):,} supplier/product performance records."
             )
         except Exception as exc:
-            st.error(f"Could not process transaction history: {exc}")
+            st.error(f"Could not validate the linked procurement files: {exc}")
 
     real_supplier_metrics = st.session_state.get("real_supplier_performance_preview")
+    table_counts = st.session_state.get("real_supplier_table_counts", {})
     if isinstance(real_supplier_metrics, pd.DataFrame) and not real_supplier_metrics.empty:
         r1, r2, r3, r4 = st.columns(4)
-        r1.metric("Supplier/product records", f"{len(real_supplier_metrics):,}")
-        r2.metric("Purchase orders", f"{int(real_supplier_metrics['purchase_order_count'].sum()):,}")
-        r3.metric("Delivered orders", f"{int(real_supplier_metrics['delivered_order_count'].sum()):,}")
-        r4.metric("Suppliers", f"{real_supplier_metrics['supplier_id'].nunique():,}")
+        r1.metric("Suppliers", f"{table_counts.get('suppliers', 0):,}")
+        r2.metric("PO lines", f"{table_counts.get('purchase_orders', 0):,}")
+        r3.metric("Receipts", f"{table_counts.get('goods_receipts', 0):,}")
+        r4.metric("Inspections", f"{table_counts.get('quality_inspections', 0):,}")
         st.dataframe(real_supplier_metrics, use_container_width=True, hide_index=True)
         st.download_button(
-            "Download derived supplier performance",
+            "Download derived real supplier performance",
             data=real_supplier_metrics.to_csv(index=False).encode("utf-8"),
             file_name="fresh_supply_real_supplier_performance.csv",
             mime="text/csv",
             key="download_real_supplier_metrics",
         )
         st.caption(
-            "Metrics are calculated from the uploaded transaction history. Delivery score is on-time delivered orders; "
-            "quality score is accepted quantity divided by received quantity. Evidence level reflects the number of delivered orders."
+            "Delivery percentage is received-quantity weighted across receipt events. Quality score is accepted quantity divided by inspected quantity. "
+            "The weighted PO price uses the purchase-order unit price multiplied by received quantity; it is not an invoice-verified final cost."
         )
         st.warning(
             "This is a real-data analysis preview for the current app session. It does not yet replace the synthetic scorecard "
-            "used by the other workspaces. Financial stability, sustainability, certifications, supplier capacity and cold-chain "
-            "capability are not inferred from purchase transactions."
+            "in the other workspaces. Financial stability, sustainability, certificates, supplier capacity and cold-chain capability "
+            "require separate verified sources."
         )
     else:
-        st.info("No real supplier transaction history has been loaded in this session yet.")
+        st.info("No validated real supplier performance data is loaded in this session yet.")
 
     st.divider()
     section_header("2. Daily wholesale market-price benchmark", "Use AGMARKNET/e-NAM mandi prices to compare a buyer's quotation with the wider wholesale market. These are market benchmarks, not supplier quotes.")
