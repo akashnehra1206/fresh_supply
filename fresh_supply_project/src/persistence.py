@@ -303,17 +303,21 @@ class PersistenceError(RuntimeError):
     """Raised when Fresh Supply persistence is unavailable or misconfigured."""
 
 
-def get_database_url(environ: Mapping[str, str] | None = None) -> str | None:
-    """Read a database URL or build one from the Codespaces MySQL environment."""
+def get_control_database_url(environ: Mapping[str, str] | None = None) -> str | None:
+    """Read the control-plane URL, with a backwards-compatible legacy fallback."""
     values = environ if environ is not None else os.environ
-    direct_url = values.get("FRESH_SUPPLY_DATABASE_URL") or values.get("DATABASE_URL")
+    direct_url = (
+        values.get("FRESH_SUPPLY_CONTROL_DATABASE_URL")
+        or values.get("FRESH_SUPPLY_DATABASE_URL")
+        or values.get("DATABASE_URL")
+    )
     if direct_url:
         return direct_url
 
     host = values.get("DB_HOST")
-    database = values.get("DB_NAME")
-    username = values.get("DB_USER")
-    password = values.get("DB_PASSWORD")
+    database = values.get("CONTROL_DB_NAME") or values.get("DB_NAME")
+    username = values.get("CONTROL_DB_USER") or values.get("DB_USER")
+    password = values.get("CONTROL_DB_PASSWORD") or values.get("DB_PASSWORD")
     if not all([host, database, username, password]):
         return None
 
@@ -326,6 +330,11 @@ def get_database_url(environ: Mapping[str, str] | None = None) -> str | None:
         database=database,
     )
     return url.render_as_string(hide_password=False)
+
+
+def get_database_url(environ: Mapping[str, str] | None = None) -> str | None:
+    """Backward-compatible alias for the control-plane database URL."""
+    return get_control_database_url(environ)
 
 
 def create_database_engine(database_url: str) -> Engine:
