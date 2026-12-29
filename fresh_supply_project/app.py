@@ -24,6 +24,16 @@ from src.document_intelligence import build_document_context, extract_document_t
 from src.esg_engine import rank_sustainable_suppliers
 from src.disruption_monitor import fetch_disruption_articles
 from src.predictive_risk import build_predictive_risk_demo, load_phase3_validation_history
+from src.real_data import (
+    derive_supplier_performance_from_tables,
+    goods_receipt_template,
+    market_price_template,
+    prepare_market_price_data,
+    purchase_order_template,
+    quality_inspection_template,
+    supplier_template,
+    validate_procurement_tables,
+)
 from src.live_intelligence import (
     build_alert_register,
     enrich_weather_with_suppliers,
@@ -1530,7 +1540,177 @@ elif page == "Sustainable sourcing":
     st.caption("Synthetic ESG and certification indicators are for academic demonstration only. They are not audited or independently verified.")
 
 elif page == "Data quality & imports":
-    hero("Data & reports", "Check the data and export your findings.", "Review the demonstration dataset, validate another supplier file without replacing the active data, and download a workbook for your assignment.")
+    hero("Data & reports", "Connect real procurement evidence.", "Import purchase, receipt and mandi-price records from real operating sources. Fresh Supply calculates only what the evidence supports; missing supplier information stays unrated.")
+
+    section_header("1. Supplier performance from actual transactions", "Use four linked exports. This model supports multiple purchase-order lines, partial deliveries and multiple quality inspections against one receipt.")
+    st.caption("Download the four templates, map the customer's ERP or spreadsheet exports to them, and upload all four files. The files are joined by supplier_id, purchase_order_id + po_line_id, and receipt_id.")
+
+    template_cols = st.columns(4)
+    template_files = [
+        ("Supplier master template", supplier_template, "fresh_supply_supplier_master_template.csv"),
+        ("Purchase-order template", purchase_order_template, "fresh_supply_purchase_orders_template.csv"),
+        ("Goods-receipt template", goods_receipt_template, "fresh_supply_goods_receipts_template.csv"),
+        ("Quality-inspection template", quality_inspection_template, "fresh_supply_quality_inspections_template.csv"),
+    ]
+    for col, (label, factory, filename) in zip(template_cols, template_files):
+        with col:
+            st.download_button(
+                label,
+                data=factory().to_csv(index=False).encode("utf-8"),
+                file_name=filename,
+                mime="text/csv",
+                key=f"download_{filename}",
+                use_container_width=True,
+            )
+
+    with st.expander("How the four files connect", expanded=False):
+        st.markdown(
+            "- **Supplier master:** one row per supplier. Required: supplier_id and supplier_name. Location fields are optional.\n"
+            "- **Purchase orders:** one row per PO line. Required: purchase_order_id, po_line_id, supplier_id, category, product, order_date, promised_delivery_date, quantity_ordered, unit_price, currency and unit.\n"
+            "- **Goods receipts:** one row per delivery/receipt. Required: receipt_id, purchase_order_id, po_line_id, receipt_date and quantity_received. Multiple receipts can link to the same PO line.\n"
+            "- **Quality inspections:** one row per inspection event. Required: inspection_id, receipt_id, inspection_date, quantity_inspected, quantity_accepted and quantity_rejected. Multiple inspections can link to one receipt.\n\n"
+            "Dates must be parseable. Quantities must use the same unit as the linked PO line. For each inspection, accepted + rejected must equal inspected, and total inspected quantity cannot exceed the receipt quantity."
+        )
+
+    st.markdown("**Upload the four linked files**")
+    upload_cols = st.columns(2)
+    with upload_cols[0]:
+        supplier_upload = st.file_uploader("1. Supplier master (CSV or Excel)", type=["csv", "xlsx"], key="real_supplier_master_upload")
+        po_upload = st.file_uploader("2. Purchase orders (CSV or Excel)", type=["csv", "xlsx"], key="real_purchase_orders_upload")
+    with upload_cols[1]:
+        receipt_upload = st.file_uploader("3. Goods receipts (CSV or Excel)", type=["csv", "xlsx"], key="real_goods_receipts_upload")
+        inspection_upload = st.file_uploader("4. Quality inspections (CSV or Excel)", type=["csv", "xlsx"], key="real_quality_inspections_upload")
+
+    real_uploads = {
+        "suppliers": supplier_upload,
+        "purchase_orders": po_upload,
+        "goods_receipts": receipt_upload,
+        "quality_inspections": inspection_upload,
+    }
+    provided_uploads = {name: upload for name, upload in real_uploads.items() if upload is not None}
+    if provided_uploads and len(provided_uploads) < len(real_uploads):
+        st.info("Upload all four linked files to calculate supplier performance. Missing: " + ", ".join(sorted(set(real_uploads) - set(provided_uploads))))
+    elif len(provided_uploads) == len(real_uploads):
+        try:
+            uploaded_tables = {}
+            for name, upload in real_uploads.items():
+                uploaded_tables[name] = (
+                    pd.read_csv(upload)
+                    if upload.name.lower().endswith(".csv")
+                    else pd.read_excel(upload)
+                )
+            validated_tables = validate_procurement_tables(**uploaded_tables)
+            derived = derive_supplier_performance_from_tables(validated_tables)
+            st.session_state["real_supplier_performance_preview"] = derived
+            st.session_state["real_supplier_table_counts"] = {
+                "suppliers": len(validated_tables["suppliers"]),
+                "purchase_orders": len(validated_tables["purchase_orders"]),
+                "goods_receipts": len(validated_tables["goods_receipts"]),
+                "quality_inspections": len(validated_tables["quality_inspections"]),
+            }
+            st.success(
+                "All four files passed cross-table validation. "
+                f"Calculated {len(derived):,} supplier/product performance records."
+            )
+        except Exception as exc:
+            st.error(f"Could not validate the linked procurement files: {exc}")
+
+    real_supplier_metrics = st.session_state.get("real_supplier_performance_preview")
+    table_counts = st.session_state.get("real_supplier_table_counts", {})
+    if isinstance(real_supplier_metrics, pd.DataFrame) and not real_supplier_metrics.empty:
+        r1, r2, r3, r4 = st.columns(4)
+        r1.metric("Suppliers", f"{table_counts.get('suppliers', 0):,}")
+        r2.metric("PO lines", f"{table_counts.get('purchase_orders', 0):,}")
+        r3.metric("Receipts", f"{table_counts.get('goods_receipts', 0):,}")
+        r4.metric("Inspections", f"{table_counts.get('quality_inspections', 0):,}")
+        st.dataframe(real_supplier_metrics, use_container_width=True, hide_index=True)
+        st.download_button(
+            "Download derived real supplier performance",
+            data=real_supplier_metrics.to_csv(index=False).encode("utf-8"),
+            file_name="fresh_supply_real_supplier_performance.csv",
+            mime="text/csv",
+            key="download_real_supplier_metrics",
+        )
+        st.caption(
+            "Delivery percentage is received-quantity weighted across receipt events. Quality score is accepted quantity divided by inspected quantity. "
+            "The weighted PO price uses the purchase-order unit price multiplied by received quantity; it is not an invoice-verified final cost."
+        )
+        st.warning(
+            "This is a real-data analysis preview for the current app session. It does not yet replace the synthetic scorecard "
+            "in the other workspaces. Financial stability, sustainability, certificates, supplier capacity and cold-chain capability "
+            "require separate verified sources."
+        )
+    else:
+        st.info("No validated real supplier performance data is loaded in this session yet.")
+
+    st.divider()
+    section_header("2. Daily wholesale market-price benchmark", "Use AGMARKNET/e-NAM mandi prices to compare a buyer's quotation with the wider wholesale market. These are market benchmarks, not supplier quotes.")
+    st.markdown(
+        "Sources: [AGMARKNET](https://agmarknet.gov.in/) · "
+        "[e-NAM Agmarknet price dashboard](https://enam.gov.in/dashboard/agmarknet) · "
+        "[data.gov.in mandi-price dataset](https://data.gov.in/catalog/current-daily-price-various-commodities-various-markets-mandi)"
+    )
+    st.caption("Download the latest available market-price export from the source and upload it here. The source is daily, not tick-by-tick real time.")
+    market_template_csv = market_price_template().to_csv(index=False).encode("utf-8")
+    st.download_button(
+        "Download mandi-price template",
+        data=market_template_csv,
+        file_name="fresh_supply_mandi_price_template.csv",
+        mime="text/csv",
+        key="download_mandi_price_template",
+    )
+    market_upload = st.file_uploader(
+        "Upload AGMARKNET/e-NAM daily market-price export (CSV or Excel)",
+        type=["csv", "xlsx"],
+        key="real_mandi_price_upload",
+    )
+    if market_upload is not None:
+        try:
+            uploaded_market = (
+                pd.read_csv(market_upload)
+                if market_upload.name.lower().endswith(".csv")
+                else pd.read_excel(market_upload)
+            )
+            market_data = prepare_market_price_data(uploaded_market)
+            st.session_state["real_market_price_preview"] = market_data
+            st.session_state["real_market_price_filename"] = market_upload.name
+            st.success(f"Validated {len(market_data):,} daily market-price observations.")
+        except Exception as exc:
+            st.error(f"Could not process market-price data: {exc}")
+
+    real_market_data = st.session_state.get("real_market_price_preview")
+    if isinstance(real_market_data, pd.DataFrame) and not real_market_data.empty:
+        latest_market_date = real_market_data["arrival_date"].max()
+        m1, m2, m3 = st.columns(3)
+        m1.metric("Market observations", f"{len(real_market_data):,}")
+        m2.metric("Markets covered", f"{real_market_data['market'].nunique():,}")
+        m3.metric("Latest arrival date", latest_market_date.strftime("%d %b %Y"))
+        st.dataframe(
+            real_market_data[
+                ["arrival_date", "state", "district", "market", "commodity", "variety",
+                 "min_price", "modal_price", "max_price", "price_unit"]
+            ],
+            use_container_width=True,
+            hide_index=True,
+        )
+        st.download_button(
+            "Download validated market prices",
+            data=real_market_data.to_csv(index=False).encode("utf-8"),
+            file_name="fresh_supply_validated_mandi_prices.csv",
+            mime="text/csv",
+            key="download_real_market_prices",
+        )
+        st.caption(
+            "The original price unit is preserved. Do not compare records with different units, grades, varieties or dates "
+            "without normalising them first."
+        )
+
+    st.divider()
+    st.caption(
+        "External risk feeds already in Fresh Supply: GDELT news headlines and Open-Meteo weather forecasts. "
+        "For a commercial deployment, check and obtain the relevant provider licence before enabling production use."
+    )
+
     data = raw.copy()
     missing = data.isna().sum()
     duplicate_ids = int(data["supplier_id"].duplicated().sum())
