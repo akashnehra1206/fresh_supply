@@ -861,7 +861,9 @@ with st.expander("Quick guide: how to use Fresh Supply", expanded=page == "Execu
         quick_step("03 · Make a shortlist", "Evaluate and source", "Compare suppliers, set buying requirements and review the shortlist.")
     with guide4:
         quick_step("04 · Check before action", "Review risk, news and evidence", "Check supplier risk, recent disruption headlines, ESG signals and the evidence needed before selection.")
-    st.caption("Overall supplier score measures performance across six weighted dimensions. Risk is a separate view of possible exposure, not a seventh scorecard dimension.")
+    st.caption(
+        "Overall supplier score uses the six configured dimensions. In Workspace data mode, only dimensions supported by observed records contribute; the score displays its evidence coverage. Risk remains separate and is not inferred from transaction history."
+    )
 
 REAL_DATA_SUPPORTED_PAGES = {
     "Executive cockpit",
@@ -2375,9 +2377,9 @@ elif page == "Data quality & imports":
             "The weighted PO price uses the purchase-order unit price multiplied by received quantity; it is not an invoice-verified final cost."
         )
         st.warning(
-            "This is a real-data analysis preview for the current app session. It does not yet replace the synthetic scorecard "
-            "in the other workspaces. Financial stability, sustainability, certificates, supplier capacity and cold-chain capability "
-            "require separate verified sources."
+            "These records now power Workspace data mode in the Executive Dashboard and Supplier Evaluation workspaces. "
+            "Risk, ESG, Smart Sourcing, capacity and cold-chain decisions remain unavailable in Workspace data mode until their "
+            "specific verified source records are connected. Financial stability, sustainability, certifications and capacity are never inferred from purchase transactions."
         )
     else:
         st.info("No validated real supplier performance data is loaded in this session yet.")
