@@ -2323,10 +2323,12 @@ elif page == "Data quality & imports":
                         source_filename=st.session_state.get("real_procurement_source_filename", "procurement-upload"),
                         created_by=CURRENT_ACTOR_ID,
                     )
+                    cached_workspace_supplier_data.clear()
                     if saved["created"]:
                         st.success(f"Saved {sum(saved['row_counts'].values()):,} procurement records. Import batch: {saved['batch_id']}")
                     else:
                         st.info(f"This exact dataset was already saved. Existing import batch: {saved['batch_id']}")
+                    st.rerun()
 
                 if load_clicked:
                     saved_tables = load_procurement_tables(real_db_engine, tenant_id=real_tenant_id)
