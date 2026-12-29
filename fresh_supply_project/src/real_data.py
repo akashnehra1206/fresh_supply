@@ -92,7 +92,6 @@ def _parse_numeric(frame: pd.DataFrame, columns: list[str], label: str) -> pd.Da
 
 def prepare_supplier_master(frame: pd.DataFrame) -> pd.DataFrame:
     result = _require_columns(frame, ["supplier_id", "supplier_name"], "Supplier master")
-    _require_unique(result, ["supplier_id"], "Supplier master")
     for column in ["country", "state", "district", "city"]:
         if column not in result:
             result[column] = pd.NA
@@ -105,6 +104,7 @@ def prepare_supplier_master(frame: pd.DataFrame) -> pd.DataFrame:
         result[column] = _clean_text(result[column])
         if result[column].isna().any():
             raise ValueError(f"Supplier master.{column} cannot be blank.")
+    _require_unique(result, ["supplier_id"], "Supplier master")
     if result["latitude"].notna().any() and not result.loc[result["latitude"].notna(), "latitude"].between(-90, 90).all():
         raise ValueError("Supplier master.latitude must be between -90 and 90.")
     if result["longitude"].notna().any() and not result.loc[result["longitude"].notna(), "longitude"].between(-180, 180).all():
@@ -115,11 +115,11 @@ def prepare_supplier_master(frame: pd.DataFrame) -> pd.DataFrame:
 def prepare_purchase_orders(frame: pd.DataFrame) -> pd.DataFrame:
     required = PURCHASE_ORDER_COLUMNS
     result = _require_columns(frame, required, "Purchase orders")
-    _require_unique(result, ["purchase_order_id", "po_line_id"], "Purchase orders")
     for column in ["purchase_order_id", "po_line_id", "supplier_id", "category", "product", "currency", "unit"]:
         result[column] = _clean_text(result[column])
         if result[column].isna().any():
             raise ValueError(f"Purchase orders.{column} cannot be blank.")
+    _require_unique(result, ["purchase_order_id", "po_line_id"], "Purchase orders")
     result = _parse_dates(result, ["order_date", "promised_delivery_date"], "Purchase orders")
     result = _parse_numeric(result, ["quantity_ordered", "unit_price"], "Purchase orders")
     if (result["quantity_ordered"] <= 0).any():
@@ -133,11 +133,11 @@ def prepare_purchase_orders(frame: pd.DataFrame) -> pd.DataFrame:
 
 def prepare_goods_receipts(frame: pd.DataFrame, purchase_orders: pd.DataFrame | None = None) -> pd.DataFrame:
     result = _require_columns(frame, GOODS_RECEIPT_COLUMNS, "Goods receipts", allow_empty=True)
-    _require_unique(result, ["receipt_id"], "Goods receipts")
     for column in ["receipt_id", "purchase_order_id", "po_line_id"]:
         result[column] = _clean_text(result[column])
         if result[column].isna().any():
             raise ValueError(f"Goods receipts.{column} cannot be blank.")
+    _require_unique(result, ["receipt_id"], "Goods receipts")
     result = _parse_dates(result, ["receipt_date"], "Goods receipts")
     result = _parse_numeric(result, ["quantity_received"], "Goods receipts")
     if (result["quantity_received"] <= 0).any():
@@ -160,11 +160,11 @@ def prepare_quality_inspections(
     goods_receipts: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     result = _require_columns(frame, QUALITY_INSPECTION_COLUMNS, "Quality inspections", allow_empty=True)
-    _require_unique(result, ["inspection_id"], "Quality inspections")
     for column in ["inspection_id", "receipt_id"]:
         result[column] = _clean_text(result[column])
         if result[column].isna().any():
             raise ValueError(f"Quality inspections.{column} cannot be blank.")
+    _require_unique(result, ["inspection_id"], "Quality inspections")
     for column in ["grade", "defect_notes"]:
         if column not in result:
             result[column] = pd.NA
@@ -328,6 +328,7 @@ def derive_supplier_performance_from_tables(tables: dict[str, pd.DataFrame]) -> 
             "total_quantity_ordered": round(ordered, 4),
             "total_quantity_received": round(received, 4),
             "total_quantity_inspected": round(inspected, 4),
+            "inspection_coverage_pct": round(100 * inspected / received, 2) if received > 0 else pd.NA,
             "total_quantity_accepted": round(accepted, 4),
             "evidence_order_count": receipt_count,
             "evidence_level": "Low" if receipt_count < 5 else ("Moderate" if receipt_count < 20 else "Higher"),
