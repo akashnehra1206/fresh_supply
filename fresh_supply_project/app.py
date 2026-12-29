@@ -40,6 +40,17 @@ from src.live_intelligence import (
     fetch_weather_signals,
     match_disruptions_to_suppliers,
 )
+from src.persistence import (
+    PersistenceError,
+    check_database_connection,
+    create_database_engine,
+    get_database_url,
+    list_import_batches,
+    load_market_price_observations,
+    load_procurement_tables,
+    save_market_price_import,
+    save_procurement_import,
+)
 
 
 @st.cache_data(ttl=900, show_spinner=False)
@@ -51,6 +62,10 @@ def cached_disruption_articles(topic: str, time_window: str) -> pd.DataFrame:
 def cached_weather_signals(countries: tuple[str, ...]) -> pd.DataFrame:
     forecast = fetch_weather_signals(list(countries))
     return enrich_weather_with_suppliers(forecast, load_data())
+
+@st.cache_resource(show_spinner=False)
+def cached_database_engine(database_url: str):
+    return create_database_engine(database_url)
 
 
 @st.cache_data(show_spinner=False)
