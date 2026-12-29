@@ -13,6 +13,7 @@ from sqlalchemy import (
     Boolean,
     Date,
     DateTime,
+    ForeignKey,
     ForeignKeyConstraint,
     Index,
     JSON,
@@ -111,7 +112,9 @@ class TenantInvitation(ControlPlaneBase):
 class TenantDatabaseRegistry(ControlPlaneBase):
     __tablename__ = "tenant_database_registry"
 
-    tenant_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("tenants.tenant_id", ondelete="RESTRICT"), primary_key=True
+    )
     database_name: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
     database_username: Mapped[str] = mapped_column(String(32), nullable=False, unique=True)
     connection_secret_ref: Mapped[str] = mapped_column(String(255), nullable=False)
