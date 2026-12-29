@@ -24,6 +24,12 @@ from src.document_intelligence import build_document_context, extract_document_t
 from src.esg_engine import rank_sustainable_suppliers
 from src.disruption_monitor import fetch_disruption_articles
 from src.predictive_risk import build_predictive_risk_demo, load_phase3_validation_history
+from src.real_data import (
+    derive_supplier_performance,
+    market_price_template,
+    prepare_market_price_data,
+    transaction_template,
+)
 from src.live_intelligence import (
     build_alert_register,
     enrich_weather_with_suppliers,
@@ -1530,7 +1536,144 @@ elif page == "Sustainable sourcing":
     st.caption("Synthetic ESG and certification indicators are for academic demonstration only. They are not audited or independently verified.")
 
 elif page == "Data quality & imports":
-    hero("Data & reports", "Check the data and export your findings.", "Review the demonstration dataset, validate another supplier file without replacing the active data, and download a workbook for your assignment.")
+    hero("Data & reports", "Connect real procurement evidence.", "Import purchase, receipt and mandi-price records from real operating sources. Fresh Supply calculates only what the evidence supports; missing supplier information stays unrated.")
+
+    section_header("1. Supplier performance from actual transactions", "Start with purchase-order and goods-receipt exports from the buyer's ERP, accounting system or procurement spreadsheets.")
+    st.caption("Download the CSV template, map your export to these columns, and upload it. One row should represent one supplier/product purchase-order line.")
+    template_csv = transaction_template().to_csv(index=False).encode("utf-8")
+    st.download_button(
+        "Download transaction history template",
+        data=template_csv,
+        file_name="fresh_supply_transaction_history_template.csv",
+        mime="text/csv",
+        key="download_real_transaction_template",
+    )
+    with st.expander("What fields are required?"):
+        st.markdown(
+            "- **Identifiers:** purchase_order_id, supplier_id, supplier_name, category, product\n"
+            "- **Dates:** po_date, promised_delivery_date, actual_delivery_date (leave actual date blank if not delivered)\n"
+            "- **Quantities:** quantity_ordered, quantity_received, quantity_accepted\n"
+            "- **Commercial:** unit_price, currency, unit\n"
+            "- **Optional supplier location:** country, state, district, city, latitude, longitude\n\n"
+            "Use consistent units and currency for each supplier/product comparison. Accepted quantity must not exceed received quantity."
+        )
+    transaction_upload = st.file_uploader(
+        "Upload purchase-order and receipt history (CSV or Excel)",
+        type=["csv", "xlsx"],
+        key="real_transaction_history_upload",
+    )
+    if transaction_upload is not None:
+        try:
+            uploaded_transactions = (
+                pd.read_csv(transaction_upload)
+                if transaction_upload.name.lower().endswith(".csv")
+                else pd.read_excel(transaction_upload)
+            )
+            derived = derive_supplier_performance(uploaded_transactions)
+            st.session_state["real_supplier_performance_preview"] = derived
+            st.session_state["real_supplier_performance_filename"] = transaction_upload.name
+            st.success(
+                f"Processed {len(uploaded_transactions):,} purchase-order lines into "
+                f"{len(derived):,} supplier/product performance records."
+            )
+        except Exception as exc:
+            st.error(f"Could not process transaction history: {exc}")
+
+    real_supplier_metrics = st.session_state.get("real_supplier_performance_preview")
+    if isinstance(real_supplier_metrics, pd.DataFrame) and not real_supplier_metrics.empty:
+        r1, r2, r3, r4 = st.columns(4)
+        r1.metric("Supplier/product records", f"{len(real_supplier_metrics):,}")
+        r2.metric("Purchase orders", f"{int(real_supplier_metrics['purchase_order_count'].sum()):,}")
+        r3.metric("Delivered orders", f"{int(real_supplier_metrics['delivered_order_count'].sum()):,}")
+        r4.metric("Suppliers", f"{real_supplier_metrics['supplier_id'].nunique():,}")
+        st.dataframe(real_supplier_metrics, use_container_width=True, hide_index=True)
+        st.download_button(
+            "Download derived supplier performance",
+            data=real_supplier_metrics.to_csv(index=False).encode("utf-8"),
+            file_name="fresh_supply_real_supplier_performance.csv",
+            mime="text/csv",
+            key="download_real_supplier_metrics",
+        )
+        st.caption(
+            "Metrics are calculated from the uploaded transaction history. Delivery score is on-time delivered orders; "
+            "quality score is accepted quantity divided by received quantity. Evidence level reflects the number of delivered orders."
+        )
+        st.warning(
+            "This is a real-data analysis preview for the current app session. It does not yet replace the synthetic scorecard "
+            "used by the other workspaces. Financial stability, sustainability, certifications, supplier capacity and cold-chain "
+            "capability are not inferred from purchase transactions."
+        )
+    else:
+        st.info("No real supplier transaction history has been loaded in this session yet.")
+
+    st.divider()
+    section_header("2. Daily wholesale market-price benchmark", "Use AGMARKNET/e-NAM mandi prices to compare a buyer's quotation with the wider wholesale market. These are market benchmarks, not supplier quotes.")
+    st.markdown(
+        "Sources: [AGMARKNET](https://agmarknet.gov.in/) · "
+        "[e-NAM Agmarknet price dashboard](https://enam.gov.in/dashboard/agmarknet) · "
+        "[data.gov.in mandi-price dataset](https://data.gov.in/catalog/current-daily-price-various-commodities-various-markets-mandi)"
+    )
+    st.caption("Download the latest available market-price export from the source and upload it here. The source is daily, not tick-by-tick real time.")
+    market_template_csv = market_price_template().to_csv(index=False).encode("utf-8")
+    st.download_button(
+        "Download mandi-price template",
+        data=market_template_csv,
+        file_name="fresh_supply_mandi_price_template.csv",
+        mime="text/csv",
+        key="download_mandi_price_template",
+    )
+    market_upload = st.file_uploader(
+        "Upload AGMARKNET/e-NAM daily market-price export (CSV or Excel)",
+        type=["csv", "xlsx"],
+        key="real_mandi_price_upload",
+    )
+    if market_upload is not None:
+        try:
+            uploaded_market = (
+                pd.read_csv(market_upload)
+                if market_upload.name.lower().endswith(".csv")
+                else pd.read_excel(market_upload)
+            )
+            market_data = prepare_market_price_data(uploaded_market)
+            st.session_state["real_market_price_preview"] = market_data
+            st.session_state["real_market_price_filename"] = market_upload.name
+            st.success(f"Validated {len(market_data):,} daily market-price observations.")
+        except Exception as exc:
+            st.error(f"Could not process market-price data: {exc}")
+
+    real_market_data = st.session_state.get("real_market_price_preview")
+    if isinstance(real_market_data, pd.DataFrame) and not real_market_data.empty:
+        latest_market_date = real_market_data["arrival_date"].max()
+        m1, m2, m3 = st.columns(3)
+        m1.metric("Market observations", f"{len(real_market_data):,}")
+        m2.metric("Markets covered", f"{real_market_data['market'].nunique():,}")
+        m3.metric("Latest arrival date", latest_market_date.strftime("%d %b %Y"))
+        st.dataframe(
+            real_market_data[
+                ["arrival_date", "state", "district", "market", "commodity", "variety",
+                 "min_price", "modal_price", "max_price", "price_unit"]
+            ],
+            use_container_width=True,
+            hide_index=True,
+        )
+        st.download_button(
+            "Download validated market prices",
+            data=real_market_data.to_csv(index=False).encode("utf-8"),
+            file_name="fresh_supply_validated_mandi_prices.csv",
+            mime="text/csv",
+            key="download_real_market_prices",
+        )
+        st.caption(
+            "The original price unit is preserved. Do not compare records with different units, grades, varieties or dates "
+            "without normalising them first."
+        )
+
+    st.divider()
+    st.caption(
+        "External risk feeds already in Fresh Supply: GDELT news headlines and Open-Meteo weather forecasts. "
+        "For a commercial deployment, check and obtain the relevant provider licence before enabling production use."
+    )
+
     data = raw.copy()
     missing = data.isna().sum()
     duplicate_ids = int(data["supplier_id"].duplicated().sum())
