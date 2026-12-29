@@ -151,6 +151,20 @@ def test_secret_url_must_match_database_and_username_from_registry(url):
         resolve_tenant_database_url(route, secret_resolver=lambda _: url)
 
 
+def test_disabled_identity_cannot_resolve_a_tenant_database():
+    engine = make_control_engine()
+    provision_tenant(engine, tenant_id="tenant-a", tenant_name="Buyer A")
+    add_identity_and_membership(engine, tenant_id="tenant-a", identity_id="identity-a")
+    with Session(engine) as session, session.begin():
+        identity = session.get(UserIdentity, "identity-a")
+        identity.status = "disabled"
+
+    with pytest.raises(TenantDatabaseAccessError, match="No active membership"):
+        resolve_tenant_database_route(
+            engine, identity_id="identity-a", tenant_id="tenant-a"
+        )
+
+
 def test_secret_reference_is_not_read_for_unknown_or_inactive_membership():
     engine = make_control_engine()
     provision_tenant(engine, tenant_id="tenant-a", tenant_name="Buyer A")
