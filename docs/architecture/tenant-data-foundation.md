@@ -60,9 +60,19 @@ The current feature branch implements a development persistence layer and an ini
 - Owners, admins and procurement managers can upload and save supplier procurement data. Analysts and viewers are read-only for procurement imports.
 - The UI can save and reload suppliers, PO lines, receipts, inspections and market-price observations. Real supplier performance remains in Data & Reports and does not yet replace the synthetic model in other workspaces.
 
-**Isolation boundary:** this is still a shared MySQL schema with tenant-scoped composite keys, foreign keys and application queries. OIDC membership resolution authorises which tenant ID the app uses, but MySQL does not independently enforce row-level security. This is suitable for controlled development and anonymised test data, not confidential multi-customer production data. Before a customer pilot with confidential data, implement separate logical databases and restricted MySQL users per tenant, tenant-specific connection routing, managed secret storage, and security tests proving one tenant's DB credentials cannot access another tenant's database.
+**Tenant isolation implementation in this feature branch:**
 
-Codespaces' static database credentials are disposable development-only values. Never commit customer credentials, OIDC secrets, or production database URLs. The current design does not provision paid cloud services and does not change the Streamlit Community Cloud deployment.
+- The control-plane database holds tenants, OIDC identities, invitations, memberships, and a registry of each tenant's database name, MySQL username, connection-secret reference, and provisioning status.
+- Procurement tables use a separate `TenantDataBase` metadata set and a dedicated Alembic migration location. They are installed into one logical MySQL database per tenant.
+- The Streamlit app first validates the authenticated identity and active membership against the control plane. Only then does it look up a ready tenant database route and resolve that route's server-side secret reference.
+- The resolved connection URL must match the database name and username stored in the control-plane registry. The browser cannot supply a connection URL or arbitrary tenant database.
+- The operator provisioning workflow creates the tenant database and runs migrations with a provisioning-only MySQL administrator. The tenant runtime user receives only SELECT, INSERT, UPDATE, and DELETE grants on that tenant database.
+- GitHub Actions includes a MySQL integration test that checks tenant credentials cannot connect to another tenant database or the control-plane database. A separate test exercises the operator provisioning flow and verifies the runtime account cannot perform DDL.
+- Codespaces has a disposable, single-tenant bootstrap account with schema-management rights only on its local development database. This is not the production privilege model.
+
+This is logical database isolation on one MySQL server, not physical instance isolation. The control-plane database remains shared by design. Before confidential customer data is accepted, the deployment must use managed secret storage, private network access, backups, restore drills, and an approved security review. The feature branch itself does not provision any paid or hosted service and does not change the Streamlit Community Cloud deployment.
+
+Codespaces credentials are disposable development-only values. Never commit customer credentials, OIDC secrets, or production database URLs.
 
 ## Application architecture
 
@@ -128,16 +138,19 @@ Do not copy production customer data into Codespaces, tests, Postman examples, o
 - [x] Add SQLAlchemy models and the initial Alembic migration for suppliers, purchase orders, receipts, inspections, market-price observations, import batches and import audit events.
 - [x] Add tenant-scoped composite keys, foreign keys, transactional imports and duplicate-import detection.
 - [x] Add MySQL 8.4 CI integration tests for persistence, partial deliveries, idempotency and tenant-key scoping.
-- [ ] Implement the control-plane tenant registry, separate per-tenant databases and restricted database users.
-- [ ] Test that one tenant's database credentials cannot access another tenant's database.
+- [x] Implement the control-plane tenant database registry and separate per-tenant MySQL database routing.
+- [x] Provision tenant schemas with an administrator account and data-only runtime users.
+- [x] Add MySQL tests for cross-tenant and control-plane database access denial.
+- [ ] Complete hosted secret-store integration and security review before accepting confidential customer data.
 
 ### Phase 3: identity and tenant access
 
-- Select and configure an identity provider.
-- Validate access tokens in FastAPI.
-- Resolve user membership and role from the control plane.
-- Create tenant database provisioning and restricted-user creation workflows.
-- Add negative tests for cross-tenant access attempts.
+- [x] Use Streamlit's native OIDC login and validate issuer, subject, verified email and token expiry.
+- [x] Resolve active user membership and role from the MySQL control plane.
+- [x] Provision tenant databases and restricted runtime users through an operator-only CLI.
+- [x] Route procurement access only after membership and database-registry checks.
+- [x] Add negative tests for cross-tenant and control-plane access attempts.
+- [ ] Move tenant connection references into a hosted secret manager before a hosted customer pilot.
 
 ### Phase 4: API and integration testing
 

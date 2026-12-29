@@ -43,7 +43,7 @@ from src.live_intelligence import (
 from src.persistence import (
     check_database_connection,
     create_database_engine,
-    get_database_url,
+    get_control_database_url,
     list_import_batches,
     load_market_price_observations,
     load_procurement_tables,
@@ -54,6 +54,11 @@ from src.identity import (
     TenantAccessError,
     resolve_authenticated_access,
     role_can_write,
+)
+from src.tenant_database import (
+    TenantDatabaseAccessError,
+    resolve_tenant_database_route,
+    resolve_tenant_database_url,
 )
 
 
@@ -84,9 +89,14 @@ def app_config_value(key: str, default: str | None = None) -> str | None:
     return str(secret_value) if secret_value is not None else default
 
 
-def configured_database_url() -> str | None:
-    """Support Codespaces environment variables and Streamlit Cloud secrets."""
-    return get_database_url() or app_config_value("FRESH_SUPPLY_DATABASE_URL")
+def configured_control_database_url() -> str | None:
+    """Resolve only the control-plane connection from server-side configuration."""
+    return get_control_database_url() or app_config_value("FRESH_SUPPLY_CONTROL_DATABASE_URL")
+
+
+def configured_secret(secret_ref: str) -> str | None:
+    """Resolve a tenant DB URL from an environment variable or Streamlit secrets."""
+    return app_config_value(secret_ref)
 
 
 @st.cache_data(show_spinner=False)
@@ -105,7 +115,8 @@ st.set_page_config(
 # ---------------------------------------------------------------------------
 AUTH_MODE = str(app_config_value("FRESH_SUPPLY_AUTH_MODE", "disabled")).strip().lower()
 PERSISTENCE_ENABLED = str(app_config_value("FRESH_SUPPLY_ENABLE_PERSISTENCE", "")).strip().lower() in {"1", "true", "yes"}
-APP_DATABASE_URL = configured_database_url()
+CONTROL_DATABASE_URL = configured_control_database_url()
+CURRENT_TENANT_DATABASE_URL: str | None = None
 CURRENT_TENANT_ID: str | None = None
 CURRENT_ACTOR_ID = "demo-user"
 CURRENT_ROLE = "viewer"
@@ -124,18 +135,18 @@ if AUTH_MODE == "development":
     # Do not set this mode in Streamlit Community Cloud or a customer environment.
     if app_config_value("FRESH_SUPPLY_ENVIRONMENT") != "codespaces":
         stop_with_auth_message("Development authentication is only allowed inside the configured Codespaces environment.")
-    if not PERSISTENCE_ENABLED or not APP_DATABASE_URL:
-        stop_with_auth_message("Codespaces persistence is enabled without a configured MySQL database.")
+    if not PERSISTENCE_ENABLED or not CONTROL_DATABASE_URL:
+        stop_with_auth_message("Codespaces control-plane persistence is enabled without a configured MySQL database.")
     CURRENT_TENANT_ID = str(app_config_value("FRESH_SUPPLY_TENANT_ID", "")).strip()
     if CURRENT_TENANT_ID != "codespaces-development":
         stop_with_auth_message("The Codespaces development tenant is missing or invalid.")
     CURRENT_ACTOR_ID = os.getenv("FRESH_SUPPLY_ACTOR_ID", "codespaces-user").strip() or "codespaces-user"
-    CURRENT_ROLE = "owner"
-    CURRENT_CAN_WRITE = True
+    CURRENT_ROLE = "viewer"
+    CURRENT_CAN_WRITE = False
 
 elif AUTH_MODE == "oidc":
-    if not PERSISTENCE_ENABLED or not APP_DATABASE_URL:
-        stop_with_auth_message("OIDC access requires a configured database and enabled persistence.")
+    if not PERSISTENCE_ENABLED or not CONTROL_DATABASE_URL:
+        stop_with_auth_message("OIDC access requires a configured control-plane database and enabled persistence.")
     try:
         auth_configuration = st.secrets.get("auth")
     except Exception:
@@ -159,7 +170,7 @@ elif AUTH_MODE == "oidc":
 
     try:
         identity_claims = st.user.to_dict()
-        database_engine_for_auth = cached_database_engine(APP_DATABASE_URL)
+        database_engine_for_auth = cached_database_engine(CONTROL_DATABASE_URL)
         access = resolve_authenticated_access(database_engine_for_auth, identity_claims)
     except TenantAccessError as exc:
         stop_with_auth_message(str(exc), show_logout=True)
@@ -199,6 +210,34 @@ elif AUTH_MODE == "disabled":
         )
 else:
     stop_with_auth_message("FRESH_SUPPLY_AUTH_MODE must be 'disabled', 'development' or 'oidc'.")
+
+
+# Resolve tenant routing only after authentication (OIDC) or the fixed,
+# Codespaces-only development identity has been established. The control-plane
+# connection is never used by procurement save/load functions.
+if PERSISTENCE_ENABLED:
+    if not CONTROL_DATABASE_URL or not CURRENT_TENANT_ID or not CURRENT_ACTOR_ID:
+        stop_with_auth_message("Persistence is enabled without a verified control-plane identity and tenant.")
+    try:
+        control_engine_for_routing = cached_database_engine(CONTROL_DATABASE_URL)
+        tenant_route = resolve_tenant_database_route(
+            control_engine_for_routing,
+            identity_id=CURRENT_ACTOR_ID,
+            tenant_id=CURRENT_TENANT_ID,
+        )
+        CURRENT_ROLE = tenant_route.role
+        CURRENT_CAN_WRITE = role_can_write(CURRENT_ROLE)
+        CURRENT_TENANT_DATABASE_URL = resolve_tenant_database_url(
+            tenant_route,
+            secret_resolver=configured_secret,
+        )
+    except TenantDatabaseAccessError as exc:
+        stop_with_auth_message(str(exc), show_logout=AUTH_MODE == "oidc")
+    except Exception:
+        stop_with_auth_message(
+            "The workspace database could not be securely resolved. Contact the platform administrator.",
+            show_logout=AUTH_MODE == "oidc",
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1757,9 +1796,9 @@ elif page == "Data quality & imports":
             st.session_state.pop("validated_real_procurement_tables", None)
             st.error(f"Could not validate the linked procurement files: {exc}")
 
-    real_database_url = APP_DATABASE_URL
+    real_database_url = CURRENT_TENANT_DATABASE_URL
     real_tenant_id = CURRENT_TENANT_ID or ""
-    real_persistence_enabled = PERSISTENCE_ENABLED and bool(real_tenant_id) and bool(APP_DATABASE_URL)
+    real_persistence_enabled = PERSISTENCE_ENABLED and bool(real_tenant_id) and bool(real_database_url)
     if real_persistence_enabled and real_database_url and real_tenant_id:
         with st.container(border=True):
             section_header("Development MySQL storage", "Save validated imports so they remain available after the Streamlit session ends. This development workspace is not customer-isolated and must only contain synthetic or anonymised test data.")

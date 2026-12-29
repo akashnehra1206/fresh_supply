@@ -104,17 +104,19 @@ def procurement_tables():
 
 @pytest.fixture
 def mysql_context():
-    database_url = (
-        os.getenv("FRESH_SUPPLY_TEST_DATABASE_URL")
-        or os.getenv("FRESH_SUPPLY_DATABASE_URL")
-    )
-    if not database_url:
-        pytest.skip("Set FRESH_SUPPLY_TEST_DATABASE_URL to run MySQL persistence integration tests.")
+    control_url = os.getenv("FRESH_SUPPLY_CONTROL_DATABASE_URL") or os.getenv("FRESH_SUPPLY_DATABASE_URL")
+    tenant_url = os.getenv("FRESH_SUPPLY_TEST_DATABASE_URL") or os.getenv("FRESH_SUPPLY_TENANT_MIGRATION_DATABASE_URL")
+    if not control_url or not tenant_url:
+        pytest.skip(
+            "Set FRESH_SUPPLY_CONTROL_DATABASE_URL and FRESH_SUPPLY_TEST_DATABASE_URL "
+            "to run MySQL persistence integration tests."
+        )
 
-    engine = create_database_engine(database_url)
+    control_engine = create_database_engine(control_url)
+    engine = create_database_engine(tenant_url)
     tenant_id = f"test-{uuid.uuid4().hex}"
-    provision_tenant(engine, tenant_id=tenant_id, tenant_name="Persistence integration test")
-    yield engine, tenant_id
+    provision_tenant(control_engine, tenant_id=tenant_id, tenant_name="Persistence integration test")
+    yield engine, tenant_id, control_engine
 
     with Session(engine) as session:
         with session.begin():
@@ -125,12 +127,15 @@ def mysql_context():
             session.execute(delete(PurchaseOrderLine).where(PurchaseOrderLine.tenant_id == tenant_id))
             session.execute(delete(SupplierRecord).where(SupplierRecord.tenant_id == tenant_id))
             session.execute(delete(ImportBatch).where(ImportBatch.tenant_id == tenant_id))
+    with Session(control_engine) as session:
+        with session.begin():
             session.execute(delete(Tenant).where(Tenant.tenant_id == tenant_id))
     engine.dispose()
+    control_engine.dispose()
 
 
 def test_procurement_import_persists_linked_records_and_derives_metrics(mysql_context):
-    engine, tenant_id = mysql_context
+    engine, tenant_id, control_engine = mysql_context
     tables = procurement_tables()
 
     saved = save_procurement_import(
@@ -164,7 +169,7 @@ def test_procurement_import_persists_linked_records_and_derives_metrics(mysql_co
 
 
 def test_reimporting_identical_procurement_file_is_idempotent(mysql_context):
-    engine, tenant_id = mysql_context
+    engine, tenant_id, control_engine = mysql_context
     tables = procurement_tables()
 
     first = save_procurement_import(
@@ -181,9 +186,9 @@ def test_reimporting_identical_procurement_file_is_idempotent(mysql_context):
 
 
 def test_same_business_keys_are_isolated_by_tenant(mysql_context):
-    engine, tenant_a = mysql_context
+    engine, tenant_a, control_engine = mysql_context
     tenant_b = f"{tenant_a}-other"
-    provision_tenant(engine, tenant_id=tenant_b, tenant_name="Second test tenant")
+    provision_tenant(control_engine, tenant_id=tenant_b, tenant_name="Second test tenant")
     tables_a = procurement_tables()
     tables_b = procurement_tables()
     tables_b["suppliers"].loc[0, "supplier_name"] = "Different Tenant Farms"
@@ -204,10 +209,13 @@ def test_same_business_keys_are_isolated_by_tenant(mysql_context):
                 SupplierRecord, ImportBatch,
             ]:
                 session.execute(delete(model).where(model.tenant_id == tenant_b))
+    with Session(control_engine) as session:
+        with session.begin():
+            session.execute(delete(Tenant).where(Tenant.tenant_id == tenant_b))
 
 
 def test_market_price_import_is_persisted_and_idempotent(mysql_context):
-    engine, tenant_id = mysql_context
+    engine, tenant_id, control_engine = mysql_context
     market_prices = pd.DataFrame([{
         "arrival_date": "2026-12-28",
         "state": "Uttar Pradesh",
