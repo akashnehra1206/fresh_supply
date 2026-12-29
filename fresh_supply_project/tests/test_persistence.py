@@ -209,10 +209,13 @@ def test_same_business_keys_are_isolated_by_tenant(mysql_context):
                 SupplierRecord, ImportBatch,
             ]:
                 session.execute(delete(model).where(model.tenant_id == tenant_b))
+    with Session(control_engine) as session:
+        with session.begin():
+            session.execute(delete(Tenant).where(Tenant.tenant_id == tenant_b))
 
 
 def test_market_price_import_is_persisted_and_idempotent(mysql_context):
-    engine, tenant_id = mysql_context
+    engine, tenant_id, control_engine = mysql_context
     market_prices = pd.DataFrame([{
         "arrival_date": "2026-12-28",
         "state": "Uttar Pradesh",
