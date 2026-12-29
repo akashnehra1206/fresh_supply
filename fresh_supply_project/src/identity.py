@@ -254,7 +254,7 @@ def resolve_authenticated_access(
         rows = session.execute(
             select(
                 TenantMembership.tenant_id,
-                Tenant.name if False else Tenant.tenant_name,
+                Tenant.tenant_name,
                 TenantMembership.membership_id,
                 TenantMembership.role,
             )
