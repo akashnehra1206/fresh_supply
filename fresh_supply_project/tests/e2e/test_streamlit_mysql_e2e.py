@@ -11,11 +11,9 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-import pandas as pd
 import pytest
 import requests
-from playwright.async_api import async_playwright
-from sqlalchemy import delete, select
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -171,6 +169,8 @@ def _fixture_files(run_id: str) -> tuple[list[dict[str, Any]], str, dict[str, st
 
 
 async def _upload_and_save(url: str, files: list[dict[str, Any]]) -> None:
+    from playwright.async_api import async_playwright
+
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch()
         try:
@@ -203,6 +203,8 @@ async def _upload_and_save(url: str, files: list[dict[str, Any]]) -> None:
 
 
 async def _load_after_restart(url: str, supplier_name: str) -> None:
+    from playwright.async_api import async_playwright
+
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch()
         try:
