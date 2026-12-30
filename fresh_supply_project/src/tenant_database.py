@@ -140,6 +140,7 @@ def create_tenant_database_engine(
     identity_id: str,
     tenant_id: str,
     secret_resolver: Callable[[str], str | None],
+    connect_args: dict | None = None,
 ):
     """Authorise first, then return a pooled engine for only that tenant DB."""
     route = resolve_tenant_database_route(
@@ -148,7 +149,7 @@ def create_tenant_database_engine(
         tenant_id=tenant_id,
     )
     database_url = resolve_tenant_database_url(route, secret_resolver=secret_resolver)
-    return create_database_engine(database_url)
+    return create_database_engine(database_url, connect_args=connect_args)
 
 
 
