@@ -6,6 +6,8 @@ import os
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from src.mysql_security import build_mysql_tls_connect_args
+
 from src.persistence import ControlPlaneBase, get_control_database_url
 
 config = context.config
@@ -35,11 +37,17 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
+    connect_args = build_mysql_tls_connect_args(
+        mode=os.getenv("FRESH_SUPPLY_MYSQL_TLS_MODE", "disabled"),
+        ca_pem=os.getenv("FRESH_SUPPLY_MYSQL_SSL_CA_PEM"),
+        ca_path=os.getenv("FRESH_SUPPLY_MYSQL_SSL_CA_PATH"),
+    )
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
         pool_pre_ping=True,
+        connect_args=connect_args,
     )
     with connectable.connect() as connection:
         context.configure(
