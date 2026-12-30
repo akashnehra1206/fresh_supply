@@ -26,7 +26,7 @@ python -m playwright install chromium
 From the repository's `fresh_supply_project` directory:
 
 ```bash
-pytest tests/e2e/test_streamlit_mysql_e2e.py -q
+FRESH_SUPPLY_RUN_BROWSER_E2E=true pytest tests/e2e/test_streamlit_mysql_e2e.py -q
 ```
 
 The test starts and stops its own Streamlit processes on a free local port. It uses a uniquely named synthetic supplier and removes its test rows from the development tenant database after the test finishes.
