@@ -171,7 +171,11 @@ def _fixture_files(run_id: str) -> tuple[list[dict[str, Any]], str, dict[str, st
     return files, supplier_name, identifiers
 
 
-async def _upload_and_save(url: str, files: list[dict[str, Any]]) -> None:
+async def _upload_and_save(
+    url: str,
+    files: list[dict[str, Any]],
+    streamlit_log_path: Path,
+) -> None:
     from playwright.async_api import async_playwright
 
     async with async_playwright() as playwright:
@@ -190,9 +194,23 @@ async def _upload_and_save(url: str, files: list[dict[str, Any]]) -> None:
                     file_payload
                 )
 
-            await page.get_by_text(
+            validation_success = page.get_by_text(
                 "All four files passed cross-table validation.", exact=False
-            ).wait_for(timeout=30_000)
+            )
+            try:
+                await validation_success.wait_for(timeout=30_000)
+            except Exception as exc:
+                visible_text = await page.locator("body").inner_text()
+                log_text = (
+                    streamlit_log_path.read_text(encoding="utf-8", errors="replace")
+                    if streamlit_log_path.exists()
+                    else "<Streamlit log file is missing>"
+                )
+                raise AssertionError(
+                    "The four procurement files did not pass validation. "
+                    f"Visible app text:\\n{visible_text[-5000:]}\\n"
+                    f"Streamlit server log:\\n{log_text[-8000:]}"
+                ) from exc
             save_button = page.get_by_role(
                 "button", name="Save validated procurement data"
             )
@@ -346,10 +364,10 @@ def test_streamlit_mysql_import_survives_full_app_restart(tmp_path: Path) -> Non
     first_log = second_log = None
 
     try:
-        first_process, first_log, first_url, _ = _start_streamlit(
+        first_process, first_log, first_url, first_log_path = _start_streamlit(
             tmp_path, "before-restart"
         )
-        asyncio.run(_upload_and_save(first_url, files))
+        asyncio.run(_upload_and_save(first_url, files, first_log_path))
         _wait_for_mysql_rows(tenant_url, identifiers)
 
         # A fresh process and browser session prove that the database, not
