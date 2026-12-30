@@ -115,6 +115,8 @@ def configured_database_engine(database_url: str):
     """Create/reuse a database engine with the environment's MySQL TLS policy."""
     default_tls_mode = "required" if AUTH_MODE == "oidc" else "disabled"
     tls_mode = str(app_config_value("FRESH_SUPPLY_MYSQL_TLS_MODE", default_tls_mode)).strip().lower()
+    if AUTH_MODE == "oidc" and tls_mode != "required":
+        raise ValueError("OIDC workspaces require FRESH_SUPPLY_MYSQL_TLS_MODE=required.")
     ca_pem = app_config_value("FRESH_SUPPLY_MYSQL_SSL_CA_PEM")
     ca_path = app_config_value("FRESH_SUPPLY_MYSQL_SSL_CA_PATH")
     return cached_database_engine(database_url, tls_mode, ca_pem, ca_path)
