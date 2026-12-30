@@ -9,6 +9,7 @@ sys.path.insert(0, str(ROOT))
 
 from src.identity import create_tenant_invitation, provision_tenant
 from src.persistence import create_database_engine, get_database_url
+from src.mysql_security import build_mysql_tls_connect_args
 
 
 def main() -> int:
@@ -38,7 +39,17 @@ def main() -> int:
             "Set FRESH_SUPPLY_DATABASE_URL or DB_HOST, DB_NAME, DB_USER and DB_PASSWORD."
         )
 
-    engine = create_database_engine(database_url)
+    tls_mode = os.getenv("FRESH_SUPPLY_MYSQL_TLS_MODE", "disabled").strip().lower()
+    try:
+        connect_args = build_mysql_tls_connect_args(
+            mode=tls_mode,
+            ca_pem=os.getenv("FRESH_SUPPLY_MYSQL_SSL_CA_PEM"),
+            ca_path=os.getenv("FRESH_SUPPLY_MYSQL_SSL_CA_PATH"),
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
+
+    engine = create_database_engine(database_url, connect_args=connect_args)
     try:
         provision_tenant(
             engine,
