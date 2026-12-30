@@ -51,6 +51,7 @@ from src.persistence import (
     save_market_price_import,
     save_procurement_import,
 )
+from src.mysql_security import build_mysql_tls_connect_args
 from src.identity import (
     TenantAccessError,
     resolve_authenticated_access,
@@ -74,8 +75,18 @@ def cached_weather_signals(countries: tuple[str, ...]) -> pd.DataFrame:
     return enrich_weather_with_suppliers(forecast, load_data())
 
 @st.cache_resource(show_spinner=False)
-def cached_database_engine(database_url: str):
-    return create_database_engine(database_url)
+def cached_database_engine(
+    database_url: str,
+    tls_mode: str,
+    ca_pem: str | None,
+    ca_path: str | None,
+):
+    connect_args = build_mysql_tls_connect_args(
+        mode=tls_mode,
+        ca_pem=ca_pem,
+        ca_path=ca_path,
+    )
+    return create_database_engine(database_url, connect_args=connect_args)
 
 
 def app_config_value(key: str, default: str | None = None) -> str | None:
@@ -98,6 +109,15 @@ def configured_control_database_url() -> str | None:
 def configured_secret(secret_ref: str) -> str | None:
     """Resolve a tenant DB URL from an environment variable or Streamlit secrets."""
     return app_config_value(secret_ref)
+
+
+def configured_database_engine(database_url: str):
+    """Create/reuse a database engine with the environment's MySQL TLS policy."""
+    default_tls_mode = "required" if AUTH_MODE == "oidc" else "disabled"
+    tls_mode = str(app_config_value("FRESH_SUPPLY_MYSQL_TLS_MODE", default_tls_mode)).strip().lower()
+    ca_pem = app_config_value("FRESH_SUPPLY_MYSQL_SSL_CA_PEM")
+    ca_path = app_config_value("FRESH_SUPPLY_MYSQL_SSL_CA_PATH")
+    return cached_database_engine(database_url, tls_mode, ca_pem, ca_path)
 
 
 @st.cache_data(show_spinner=False)
@@ -171,7 +191,7 @@ elif AUTH_MODE == "oidc":
 
     try:
         identity_claims = st.user.to_dict()
-        database_engine_for_auth = cached_database_engine(CONTROL_DATABASE_URL)
+        database_engine_for_auth = configured_database_engine(CONTROL_DATABASE_URL)
         access = resolve_authenticated_access(database_engine_for_auth, identity_claims)
     except TenantAccessError as exc:
         stop_with_auth_message(str(exc), show_logout=True)
@@ -220,7 +240,7 @@ if PERSISTENCE_ENABLED:
     if not CONTROL_DATABASE_URL or not CURRENT_TENANT_ID or not CURRENT_ACTOR_ID:
         stop_with_auth_message("Persistence is enabled without a verified control-plane identity and tenant.")
     try:
-        control_engine_for_routing = cached_database_engine(CONTROL_DATABASE_URL)
+        control_engine_for_routing = configured_database_engine(CONTROL_DATABASE_URL)
         tenant_route = resolve_tenant_database_route(
             control_engine_for_routing,
             identity_id=CURRENT_ACTOR_ID,
@@ -356,7 +376,7 @@ REQUIRED_PROCUREMENT_FIELDS = {
 @st.cache_data(ttl=30, show_spinner=False)
 def cached_workspace_supplier_data(database_url: str, tenant_id: str) -> pd.DataFrame:
     """Load the current tenant's saved procurement history for workspace analysis."""
-    engine = create_database_engine(database_url)
+    engine = configured_database_engine(database_url)
     try:
         tables = load_procurement_tables(engine, tenant_id=tenant_id)
     finally:
@@ -387,7 +407,7 @@ def score_data(frame: pd.DataFrame, weights: dict[str, int] | None = None) -> pd
 @st.cache_data(ttl=30, show_spinner=False)
 def cached_workspace_supplier_data(database_url: str, tenant_id: str) -> pd.DataFrame:
     """Load only the current tenant's persisted procurement records."""
-    engine = create_database_engine(database_url)
+    engine = configured_database_engine(database_url)
     try:
         tables = load_procurement_tables(engine, tenant_id=tenant_id)
     finally:
@@ -2298,7 +2318,7 @@ elif page == "Data quality & imports":
             section_header("Development MySQL storage", "Save validated imports so they remain available after the Streamlit session ends. This development workspace is not customer-isolated and must only contain synthetic or anonymised test data.")
             st.caption(f"Database configured · Active workspace: {real_tenant_id}")
             try:
-                real_db_engine = cached_database_engine(real_database_url)
+                real_db_engine = configured_database_engine(real_database_url)
                 check_database_connection(real_db_engine)
                 save_tables = st.session_state.get("validated_real_procurement_tables")
                 save_col, load_col = st.columns(2)
@@ -2439,7 +2459,7 @@ elif page == "Data quality & imports":
                     use_container_width=True,
                 )
             try:
-                real_db_engine = cached_database_engine(real_database_url)
+                real_db_engine = configured_database_engine(real_database_url)
                 if save_market_clicked and isinstance(real_market_data, pd.DataFrame) and not real_market_data.empty:
                     saved_market = save_market_price_import(
                         real_db_engine,
