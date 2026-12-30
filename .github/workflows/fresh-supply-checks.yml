@@ -106,7 +106,7 @@ jobs:
                       "CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
                   )
                   connection.exec_driver_sql(
-                      "CREATE USER 'fresh_supply_tenant_user'@'%' IDENTIFIED BY %s",
+                      "CREATE USER 'fresh_supply_tenant_user'@'%%' IDENTIFIED BY %s",
                       ("dev_only_tenant_password",),
                   )
                   connection.exec_driver_sql(
