@@ -2327,9 +2327,14 @@ elif page == "Data quality & imports":
                     )
                     cached_workspace_supplier_data.clear()
                     if saved["created"]:
-                        st.success(f"Saved {sum(saved['row_counts'].values()):,} procurement records. Import batch: {saved['batch_id']}")
+                        st.session_state["real_procurement_save_confirmation"] = (
+                            f"Saved {sum(saved['row_counts'].values()):,} procurement records. "
+                            f"Import batch: {saved['batch_id']}"
+                        )
                     else:
-                        st.info(f"This exact dataset was already saved. Existing import batch: {saved['batch_id']}")
+                        st.session_state["real_procurement_save_confirmation"] = (
+                            f"This exact dataset was already saved. Existing import batch: {saved['batch_id']}"
+                        )
                     st.rerun()
 
                 if load_clicked:
@@ -2355,6 +2360,10 @@ elif page == "Data quality & imports":
                 st.error(f"MySQL is configured but unavailable. Check the Codespaces database service and run Alembic migrations: {exc}")
     else:
         st.info("Persistent MySQL storage is disabled in this environment. Validated files remain a session-only preview.")
+
+    save_confirmation = st.session_state.pop("real_procurement_save_confirmation", None)
+    if save_confirmation:
+        st.success(save_confirmation)
 
     real_supplier_metrics = st.session_state.get("real_supplier_performance_preview")
     table_counts = st.session_state.get("real_supplier_table_counts", {})
