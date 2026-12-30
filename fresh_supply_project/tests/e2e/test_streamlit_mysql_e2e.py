@@ -220,7 +220,7 @@ async def _upload_and_save(
             )
             await save_button.click()
             save_confirmation = page.get_by_text(
-                re.compile(r"Saved \\d+ procurement records|This exact dataset was already saved")
+                re.compile(r"Saved [0-9]+ procurement records|This exact dataset was already saved")
             )
             try:
                 await save_confirmation.wait_for(timeout=20_000)
