@@ -129,6 +129,7 @@ jobs:
       - name: Run Streamlit + MySQL browser end-to-end test
         working-directory: fresh_supply_project
         env:
+          FRESH_SUPPLY_RUN_BROWSER_E2E: "true"
           FRESH_SUPPLY_ENABLE_PERSISTENCE: "true"
           FRESH_SUPPLY_AUTH_MODE: development
           FRESH_SUPPLY_ENVIRONMENT: codespaces
