@@ -90,3 +90,49 @@ jobs:
       - name: Run tests
         working-directory: fresh_supply_project
         run: pytest -q
+
+      - name: Provision isolated Codespaces tenant for the browser test
+        working-directory: fresh_supply_project
+        run: |
+          python - <<'PY'
+          import os
+          from sqlalchemy import create_engine
+
+          admin = create_engine(os.environ["FRESH_SUPPLY_MYSQL_ADMIN_URL"])
+          try:
+              with admin.begin() as connection:
+                  connection.exec_driver_sql(
+                      "CREATE DATABASE fresh_supply_tenant_codespaces "
+                      "CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
+                  )
+                  connection.exec_driver_sql(
+                      "CREATE USER 'fresh_supply_tenant_user'@'%' IDENTIFIED BY %s",
+                      ("dev_only_tenant_password",),
+                  )
+                  connection.exec_driver_sql(
+                      "GRANT SELECT, INSERT, UPDATE, DELETE "
+                      "ON fresh_supply_tenant_codespaces.* "
+                      "TO 'fresh_supply_tenant_user'@'%'"
+                  )
+          finally:
+              admin.dispose()
+          PY
+      - name: Apply Codespaces tenant procurement schema
+        working-directory: fresh_supply_project
+        env:
+          FRESH_SUPPLY_TENANT_MIGRATION_DATABASE_URL: mysql+pymysql://root:root-password@127.0.0.1:3306/fresh_supply_tenant_codespaces
+        run: alembic -c alembic_tenant.ini upgrade head
+      - name: Install Playwright Chromium
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Run Streamlit + MySQL browser end-to-end test
+        working-directory: fresh_supply_project
+        env:
+          FRESH_SUPPLY_ENABLE_PERSISTENCE: "true"
+          FRESH_SUPPLY_AUTH_MODE: development
+          FRESH_SUPPLY_ENVIRONMENT: codespaces
+          FRESH_SUPPLY_TENANT_ID: codespaces-development
+          FRESH_SUPPLY_ACTOR_ID: 00000000-0000-0000-0000-000000000001
+          FRESH_SUPPLY_TENANT_DB_URL_CODESPACES_DEVELOPMENT: mysql+pymysql://fresh_supply_tenant_user:dev_only_tenant_password@127.0.0.1:3306/fresh_supply_tenant_codespaces
+        run: pytest tests/e2e/test_streamlit_mysql_e2e.py -q
