@@ -112,7 +112,7 @@ jobs:
                   connection.exec_driver_sql(
                       "GRANT SELECT, INSERT, UPDATE, DELETE "
                       "ON fresh_supply_tenant_codespaces.* "
-                      "TO 'fresh_supply_tenant_user'@'%'"
+                      "TO 'fresh_supply_tenant_user'@'%%'"
                   )
           finally:
               admin.dispose()
