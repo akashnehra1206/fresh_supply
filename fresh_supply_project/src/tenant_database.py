@@ -152,6 +152,16 @@ def create_tenant_database_engine(
 
 
 
+def _tenant_user_creation_sql(database_username: str, *, require_ssl: bool) -> str:
+    """Build the parameterized CREATE USER statement for a validated MySQL user."""
+    ssl_clause = " REQUIRE SSL" if require_ssl else ""
+    # The doubled percent is required by PyMySQL's printf-style DBAPI binding.
+    return (
+        f"CREATE USER '{database_username}'@'%%' IDENTIFIED BY %s"
+        f"{ssl_clause}"
+    )
+
+
 def provision_tenant_database(
     control_engine,
     admin_engine,
@@ -161,6 +171,7 @@ def provision_tenant_database(
     database_username: str,
     database_password: str,
     connection_secret_ref: str,
+    require_ssl: bool = False,
 ) -> str:
     """Create and migrate a tenant schema, then grant a restricted runtime user.
 
@@ -233,7 +244,7 @@ def provision_tenant_database(
 
         with admin_engine.begin() as connection:
             connection.exec_driver_sql(
-                f"CREATE USER '{database_username}'@'%%' IDENTIFIED BY %s",
+                _tenant_user_creation_sql(database_username, require_ssl=require_ssl),
                 (database_password,),
             )
             connection.exec_driver_sql(
