@@ -37,6 +37,9 @@ BASE_URL = "http://127.0.0.1"
 
 
 def _runtime_config() -> tuple[str, str]:
+    run_browser_e2e = os.getenv("FRESH_SUPPLY_RUN_BROWSER_E2E", "").strip().lower()
+    if run_browser_e2e not in {"1", "true", "yes"}:
+        pytest.skip("Set FRESH_SUPPLY_RUN_BROWSER_E2E=true to run the real-browser test.")
     control_url = os.getenv("FRESH_SUPPLY_CONTROL_DATABASE_URL", "").strip()
     tenant_url = os.getenv("FRESH_SUPPLY_TENANT_DB_URL_CODESPACES_DEVELOPMENT", "").strip()
     if not control_url or not tenant_url:
