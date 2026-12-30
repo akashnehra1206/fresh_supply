@@ -340,12 +340,21 @@ def get_database_url(environ: Mapping[str, str] | None = None) -> str | None:
     return get_control_database_url(environ)
 
 
-def create_database_engine(database_url: str) -> Engine:
-    """Create a pooled engine with stale-connection checks enabled."""
+def create_database_engine(
+    database_url: str,
+    *,
+    connect_args: Mapping[str, Any] | None = None,
+) -> Engine:
+    """Create a pooled engine with stale-connection checks enabled.
+
+    Pass verified PyMySQL TLS arguments when connecting to a hosted MySQL
+    service. Local CI/Codespaces keeps the existing non-TLS default.
+    """
     if not database_url:
         raise PersistenceError("A database URL is required.")
     return create_engine(
         database_url,
+        connect_args=dict(connect_args or {}),
         pool_pre_ping=True,
         pool_recycle=1800,
         future=True,
