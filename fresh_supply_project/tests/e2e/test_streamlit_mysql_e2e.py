@@ -219,6 +219,23 @@ async def _upload_and_save(
                 "The development tenant did not resolve to a write-enabled role."
             )
             await save_button.click()
+            save_confirmation = page.get_by_text(
+                re.compile(r"Saved \\d+ procurement records|This exact dataset was already saved")
+            )
+            try:
+                await save_confirmation.wait_for(timeout=20_000)
+            except Exception as exc:
+                visible_text = await page.locator("body").inner_text()
+                log_text = (
+                    streamlit_log_path.read_text(encoding="utf-8", errors="replace")
+                    if streamlit_log_path.exists()
+                    else "<Streamlit log file is missing>"
+                )
+                raise AssertionError(
+                    "Streamlit did not show a successful MySQL save confirmation. "
+                    f"Visible app text:\\n{visible_text[-5000:]}\\n"
+                    f"Streamlit server log:\\n{log_text[-10000:]}"
+                ) from exc
         finally:
             await browser.close()
 
@@ -276,7 +293,11 @@ async def _load_after_restart(url: str) -> None:
             await browser.close()
 
 
-def _wait_for_mysql_rows(tenant_url: str, identifiers: dict[str, str]) -> None:
+def _wait_for_mysql_rows(
+    tenant_url: str,
+    identifiers: dict[str, str],
+    streamlit_log_path: Path,
+) -> None:
     engine = create_database_engine(tenant_url)
     try:
         deadline = time.monotonic() + 30
@@ -300,7 +321,15 @@ def _wait_for_mysql_rows(tenant_url: str, identifiers: dict[str, str]) -> None:
             ):
                 return
             time.sleep(1)
-        raise AssertionError("The Streamlit save action did not persist all four linked tables.")
+        log_text = (
+            streamlit_log_path.read_text(encoding="utf-8", errors="replace")
+            if streamlit_log_path.exists()
+            else "<Streamlit log file is missing>"
+        )
+        raise AssertionError(
+            "The Streamlit save confirmation appeared but all four linked rows "
+            f"were not found in MySQL. Streamlit server log:\\n{log_text[-10000:]}"
+        )
     finally:
         engine.dispose()
 
@@ -368,7 +397,7 @@ def test_streamlit_mysql_import_survives_full_app_restart(tmp_path: Path) -> Non
             tmp_path, "before-restart"
         )
         asyncio.run(_upload_and_save(first_url, files, first_log_path))
-        _wait_for_mysql_rows(tenant_url, identifiers)
+        _wait_for_mysql_rows(tenant_url, identifiers, first_log_path)
 
         # A fresh process and browser session prove that the database, not
         # Streamlit session state, is the source of truth.
