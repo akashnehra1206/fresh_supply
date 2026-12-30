@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.persistence import create_database_engine, get_control_database_url
+from src.mysql_security import build_mysql_tls_connect_args
 from src.tenant_database import provision_tenant_database
 
 
@@ -41,6 +42,17 @@ def main() -> int:
     if not admin_url:
         parser.error("Set FRESH_SUPPLY_MYSQL_ADMIN_URL to a provisioning-only MySQL administrator URL.")
 
+    tls_mode = os.getenv("FRESH_SUPPLY_MYSQL_TLS_MODE", "disabled").strip().lower()
+    try:
+        connect_args = build_mysql_tls_connect_args(
+            mode=tls_mode,
+            ca_pem=os.getenv("FRESH_SUPPLY_MYSQL_SSL_CA_PEM"),
+            ca_path=os.getenv("FRESH_SUPPLY_MYSQL_SSL_CA_PATH"),
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
+    require_ssl = tls_mode == "required"
+
     slug = safe_slug(args.tenant_id)
     database_name = f"fs_tenant_{slug}"
     database_username = f"fsu_{slug}"
@@ -60,8 +72,8 @@ def main() -> int:
         parser.error(f"Secret output file already exists: {output_path}")
 
     password = secrets.token_urlsafe(36)
-    control_engine = create_database_engine(control_url)
-    admin_engine = create_database_engine(admin_url)
+    control_engine = create_database_engine(control_url, connect_args=connect_args)
+    admin_engine = create_database_engine(admin_url, connect_args=connect_args)
     try:
         connection_url = provision_tenant_database(
             control_engine,
@@ -71,6 +83,7 @@ def main() -> int:
             database_username=database_username,
             database_password=password,
             connection_secret_ref=secret_ref,
+            require_ssl=require_ssl,
         )
     finally:
         control_engine.dispose()
@@ -87,6 +100,7 @@ def main() -> int:
 
     print(f"Tenant database created and migrated: {database_name}")
     print(f"Restricted MySQL user: {database_username}")
+    print(f"Tenant MySQL user requires TLS: {'yes' if require_ssl else 'no'}")
     print("Registry status: ready")
     print(f"Connection secret reference: {secret_ref}")
     print(f"One-time secret file (permissions 0600): {output_path}")
