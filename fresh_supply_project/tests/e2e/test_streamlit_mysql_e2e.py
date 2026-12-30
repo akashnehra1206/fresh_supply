@@ -202,8 +202,8 @@ async def _upload_and_save(url: str, files: list[dict[str, Any]]) -> None:
             await browser.close()
 
 
-async def _load_after_restart(url: str, supplier_name: str) -> None:
-    from playwright.async_api import async_playwright
+async def _load_after_restart(url: str) -> None:
+    from playwright.async_api import async_playwright, expect
 
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch()
@@ -223,21 +223,34 @@ async def _load_after_restart(url: str, supplier_name: str) -> None:
             await load_button.wait_for(state="visible", timeout=15_000)
             await load_button.click()
 
-            # The supplier name and counts are rendered from the rows loaded after
-            # the first Streamlit process has been stopped and a new one started.
-            await page.get_by_text(supplier_name, exact=True).wait_for(
-                timeout=30_000
-            )
-            await page.get_by_text("Suppliers", exact=True).wait_for()
-            await page.get_by_text("PO lines", exact=True).wait_for()
-            await page.get_by_text("Receipts", exact=True).wait_for()
-            await page.get_by_text("Inspections", exact=True).wait_for()
+            # Verify the metrics populated from MySQL after a new app process
+            # has been started. Metrics are accessible DOM elements, unlike the
+            # virtualised supplier table.
+            expected_counts = {
+                "Suppliers": "1",
+                "PO lines": "1",
+                "Receipts": "1",
+                "Inspections": "1",
+            }
+            for label, expected in expected_counts.items():
+                metric = page.locator('[data-testid="stMetric"]').filter(
+                    has=page.get_by_text(label, exact=True)
+                )
+                value = metric.locator('[data-testid="stMetricValue"]')
+                await expect(value).to_have_text(expected, timeout=15_000)
 
             await page.get_by_role("radio", name="Workspace data").click()
             await page.get_by_text(
                 "Source: saved tenant procurement records", exact=True
             ).wait_for(timeout=15_000)
-            await page.get_by_text("Supplier/product records", exact=True).wait_for()
+            sidebar_metric = page.locator(
+                '[data-testid="stSidebar"] [data-testid="stMetric"]'
+            ).filter(
+                has=page.get_by_text("Supplier/product records", exact=True)
+            )
+            await expect(
+                sidebar_metric.locator('[data-testid="stMetricValue"]')
+            ).to_have_text("1", timeout=15_000)
         finally:
             await browser.close()
 
@@ -344,7 +357,7 @@ def test_streamlit_mysql_import_survives_full_app_restart(tmp_path: Path) -> Non
         second_process, second_log, second_url, _ = _start_streamlit(
             tmp_path, "after-restart"
         )
-        asyncio.run(_load_after_restart(second_url, supplier_name))
+        asyncio.run(_load_after_restart(second_url))
     finally:
         _stop_streamlit(first_process, first_log)
         _stop_streamlit(second_process, second_log)
